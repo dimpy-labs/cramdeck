@@ -240,3 +240,27 @@ test('an app connected before the new tools keeps only what it was allowed', asy
   const id = (await call(w, t, 'create_set', { title: 'Cells', cards: CARDS })).data.set_id;
   assert.equal((await call(w, t, 'get_set', { set_id: id })).data.cards[0].progress, undefined);
 });
+
+test('chapters: an app names them, and they go with the set into shares, the community and crews', async () => {
+  const { w, cookie, connect } = await setup();
+  const t = (await connect()).access_token;
+  const cards = [{ front: 'Nucleus', back: 'holds DNA', chapter: '  Chapter 1:   Cells ' }, { front: 'Ribosome', back: 'builds protein', chapter: 'Chapter 1: Cells' }, { front: 'Allele', back: 'a version of a gene', chapter: 'Chapter 2: Genes' }, { front: 'Misc', back: 'no chapter' }];
+  const made = await call(w, t, 'create_set', { title: 'Final exam', cards });
+  const got = await call(w, t, 'get_set', { set_id: made.data.set_id });
+  const want = ['Chapter 1: Cells', 'Chapter 1: Cells', 'Chapter 2: Genes', undefined];
+  assert.deepEqual(got.data.cards.map((c) => c.chapter), want);
+  const share = await call(w, t, 'share_set', { set_id: made.data.set_id });
+  const page = await (await w.req(new URL(share.data.share_link).pathname)).text();
+  assert.match(page, /"chapter":"Chapter 2: Genes"/);
+  await call(w, t, 'publish_set', { set_id: made.data.set_id });
+  const found = await call(w, t, 'search_community', {});
+  const deck = await call(w, t, 'get_community_deck', { deck_id: found.data.decks[0].deck_id });
+  assert.deepEqual(deck.data.cards.map((c) => c.chapter), want);
+  const crew = await call(w, t, 'create_crew', { name: 'Bio' });
+  await call(w, t, 'add_set_to_crew', { crew_id: crew.data.crew_id, set_id: made.data.set_id });
+  const crewGot = await call(w, t, 'get_crew', { crew_id: crew.data.crew_id });
+  const crewDeck = await call(w, t, 'get_crew_deck', { crew_id: crew.data.crew_id, deck_id: crewGot.data.decks[0].deck_id });
+  assert.deepEqual(crewDeck.data.cards.map((c) => c.chapter), want);
+  const edit = await w.req(`/study/edit/${made.data.set_id}`, { headers: { cookie } });
+  assert.match(await edit.text(), /"chapter":"Chapter 1: Cells"/);
+});

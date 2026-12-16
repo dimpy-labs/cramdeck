@@ -67,7 +67,7 @@ test('nothing in a card can break out of the page or run script', () => {
 test('the page schedules with FSRS-6: all Good gives 2, 11, 46, 163 days; a miss brings it back now and cuts its memory', async () => {
   const vm = await import('node:vm');
   const html = cardsHtml({ title: 't', cards: [{ front: 'a', back: 'b' }] }, 'n');
-  const code = html.slice(html.indexOf('const W='), html.indexOf('const due='));
+  const code = html.slice(html.indexOf('const __name='), html.indexOf('const due='));
   const ctx = { DAY: 864e5 };
   vm.runInNewContext(`${code};this.review=review`, ctx);
   let c = null, t = Date.parse('2026-12-01T12:00:00Z');
@@ -122,4 +122,10 @@ test('only a set Dimpy made says "made by dimpy"; one the student typed or copie
   assert.equal((await getPage(e, 'cards', r.id)).by, 'dimpy');
   const own = await putPage(e, 'cards', { title: 'Mine', cards: [{ front: 'a', back: 'b' }] });
   assert.doesNotMatch(cardsHtml(await getPage(e, 'cards', own), 'n'), /made by dimpy<\/span>/);
+});
+
+test('a pasted list: "## name" starts a chapter and a bare "##" ends it', async () => {
+  const { parseCards, cleanCards } = await import('../src/cards.js');
+  assert.deepEqual(parseCards('one - 1\n## Cells\ntwo - 2\nthree - 3\n##\nfour - 4'), [{ front: 'one', back: '1' }, { front: 'two', back: '2', chapter: 'Cells' }, { front: 'three', back: '3', chapter: 'Cells' }, { front: 'four', back: '4' }]);
+  assert.deepEqual(cleanCards([{ front: 'a', back: 'b', chapter: `  ${'x'.repeat(80)} `, extra: 1 }]), [{ front: 'a', back: 'b', chapter: 'x'.repeat(60) }]);
 });

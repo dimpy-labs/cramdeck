@@ -7,7 +7,7 @@ import { cardsHtml } from '../src/cards.js';
 // computed with fsrs 6.3.4 (steps 1m then 10m, relearn 10m, 90% retention, no fuzz, max 36500 days).
 const html = cardsHtml({ title: 't', cards: [{ front: 'a', back: 'b' }] }, 'n');
 const ctx = { DAY: 864e5 };
-vm.runInNewContext(`${html.slice(html.indexOf('const W='), html.indexOf('const due='))};Object.assign(this,{review,sched,ivLabel,ivSay,keep,unkeep,pushU})`, ctx);
+vm.runInNewContext(`${html.slice(html.indexOf('const __name='), html.indexOf('const due='))};Object.assign(this,{review,sched,ivLabel,ivSay,keep,unkeep,pushU})`, ctx);
 const plain = (o) => JSON.parse(JSON.stringify(o)); // out of the vm's realm, so deepEqual compares values
 const { ivLabel, ivSay, pushU } = ctx, sched = (...a) => plain(ctx.sched(...a)), keep = (...a) => plain(ctx.keep(...a)), unkeep = (...a) => plain(ctx.unkeep(...a));
 const DAY = 864e5, MIN = 6e4, T0 = Date.parse('2026-01-15T12:00:00Z');

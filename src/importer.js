@@ -35,8 +35,24 @@ export function makeImporter() {
   const A_MARK = /^(?:a|ans|answer)\s*[:.)]\s*/i;
   const join = (lines) => lines.join('; ');
 
+  // Chapters (the card's `chapter`): the file's own marks when it has them (PowerPoint sections and section slides,
+  // named spreadsheet tabs: a block's `chapter`), else titles like "Chapter 3" or "Unit 2", else top headings with two
+  // cards or more apiece. A file that comes to one chapter gets none.
+  const CHAPTER = /^(?:chapter|ch\.|unit|module|lecture|section|part|week|topic)\s*(?:\d{1,3}\b|[ivx]{1,6}\b)/i;
+  const numbered = (t) => (CHAPTER.exec(t)?.[0] || '').toLowerCase().replace(/\s+/g, ' ');
+
   // blocks: { kind: 'slide', title, lines, extra } | { kind: 'heading' | 'line' | 'row' | 'term', text, cells, term, def }
   function toCards(blocks) {
+    let chapter = '';
+    const marked = blocks.some((b) => b.chapter);
+    const texts = blocks.map((b) => unbullet(b.kind === 'slide' ? b.title || '' : b.kind === 'heading' ? b.text : ''));
+    const byTop = !marked && !texts.some((t) => CHAPTER.test(t)) && blocks.filter((b) => b.top).length > 1;
+    const enter = (name) => {
+      const next = clean(name).replace(/\s*[-(]?\s*cont(?:inued|'d|\.)?\s*\)?$/i, '').slice(0, 60);
+      // "Chapter 3: review" is still chapter 3.
+      if (next && !(numbered(next) && numbered(next) === numbered(chapter))) chapter = next;
+    };
+    const tag = (c) => (chapter ? { ...c, chapter } : c);
     const cards = [], left = [], seen = new Map();
     const add = (front, back) => {
       front = unbullet(front); back = clean(back);
@@ -44,11 +60,11 @@ export function makeImporter() {
       if (/^(?:term|word|vocab(?:ulary)?|concept|front|question)$/i.test(front) && /^(?:definition|meaning|description|back|answer)$/i.test(back)) return;
       const k = front.toLowerCase();
       const at = seen.get(k);
-      if (at === undefined) { seen.set(k, cards.length); cards.push({ front: front.slice(0, 300), back: back.slice(0, 600) }); if (front.length > 300 || back.length > 600) left.push(`cut short, check this card: ${front.slice(0, 60)}`); return; }
+      if (at === undefined) { seen.set(k, cards.length); cards.push(tag({ front: front.slice(0, 300), back: back.slice(0, 600) })); if (front.length > 300 || back.length > 600) left.push(`cut short, check this card: ${front.slice(0, 60)}`); return; }
       if (cards[at].back === back.slice(0, 600)) return;
       const both = `${cards[at].back}; ${back}`;
       if (both.length <= 600) cards[at].back = both;
-      else { let n = 2; while (seen.has(`${k} (${n})`)) n += 1; seen.set(`${k} (${n})`, cards.length); cards.push({ front: `${front} (${n})`.slice(0, 300), back: back.slice(0, 600) }); }
+      else { let n = 2; while (seen.has(`${k} (${n})`)) n += 1; seen.set(`${k} (${n})`, cards.length); cards.push(tag({ front: `${front} (${n})`.slice(0, 300), back: back.slice(0, 600) })); }
     };
     // A heading or slide title whose lines are not cards of their own becomes one card, split when too long.
     const titled = (title, lines) => {
@@ -92,7 +108,7 @@ export function makeImporter() {
     const flush = () => {
       const before = cards.length;
       if (run.length) consume(run, head);
-      else if (head) left.push(head);
+      else if (head && head.slice(0, 60) !== chapter) left.push(head);
       // A heading over lines that made no card is listed with them.
       if (run.length && cards.length === before && head && !left.includes(head)) left.push(head);
       head = ''; run = [];
@@ -101,14 +117,27 @@ export function makeImporter() {
       if (b.kind === 'slide') {
         flush();
         const title = unbullet(b.title || '');
-        const lines = (b.lines || []).map(clean).filter(Boolean);
+        let lines = (b.lines || []).map(clean).filter(Boolean);
+        const mark = marked ? b.chapter : CHAPTER.test(title) && title;
+        if (mark) {
+          // A slide that only opens a chapter (a title, at most a short subtitle) is its name, not a card.
+          const opens = (b.divider || CHAPTER.test(title)) && lines.length < 2 && (!lines[0] || (lines[0].length <= 60 && !splitLine(lines[0]) && !/[.?!]$/.test(lines[0])));
+          enter(opens && lines[0] && numbered(title) === title.toLowerCase().replace(/\s+/g, ' ') ? `${title}: ${lines[0]}` : mark);
+          if (opens) { if (b.extra?.length) consume(b.extra.map(clean).filter(Boolean), ''); continue; }
+        }
         const before = cards.length;
         if (lines.length) consume(lines, title);
         if (title && !lines.length) left.push(title);
         else if (title && cards.length === before && SKIP_TITLE.test(title)) left.push(title);
         if (b.extra?.length) consume(b.extra.map(clean).filter(Boolean), '');
-      } else if (b.kind === 'heading') { flush(); head = unbullet(b.text); }
-      else if (b.kind === 'row') {
+        continue;
+      }
+      if (marked && b.chapter) { flush(); enter(b.chapter); }
+      if (b.kind === 'heading') {
+        flush();
+        head = unbullet(b.text);
+        if (!marked && (CHAPTER.test(head) || (byTop && b.top))) enter(head);
+      } else if (b.kind === 'row') {
         const full = b.cells.map(clean).filter(Boolean);
         if (full.length < 2) { if (full.length) run.push(full[0]); continue; }
         add(full[0], full.slice(1).join(', '));
@@ -116,6 +145,8 @@ export function makeImporter() {
       else if (clean(b.text)) run.push(clean(b.text));
     }
     flush();
+    const groups = new Set(cards.map((c) => c.chapter || '')).size;
+    if (groups < 2 || (byTop && cards.length < groups * 2)) for (const c of cards) delete c.chapter;
     return { cards, left: [...new Set(left.filter(Boolean))] };
   }
 
@@ -180,8 +211,18 @@ export function makeImporter() {
   async function pptx(zip) {
     const main = await zip.read('ppt/presentation.xml');
     const byId = new Map((await rels(zip, 'ppt/presentation.xml')).map((r) => [r.id, r.path]));
-    let slides = all(main, /<p:sldId\b[^>]*>/g).map((s) => byId.get(attr(s, 'r:id'))).filter(Boolean);
+    const listed = all(main, /<p:sldId\b[^>]*>/g).map((s) => ({ id: attr(s, 'id'), path: byId.get(attr(s, 'r:id')) })).filter((s) => s.path);
+    let slides = listed.map((s) => s.path);
     if (!slides.length) slides = zip.names().filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => a.match(/\d+/)[0] - b.match(/\d+/)[0]);
+    const sections = all(main, /<p14:section\b[\s\S]*?<\/p14:section>/g)
+      .map((s) => ({ name: clean(attr(s.slice(0, s.indexOf('>') + 1), 'name')), ids: all(s, /<p14:sldId\b[^>]*>/g).map((x) => attr(x, 'id')) }))
+      .filter((s) => s.ids.length && s.name && !/^(?:default|untitled) section$/i.test(s.name));
+    const starts = new Map(sections.length > 1 ? sections.map((s) => [listed.find((x) => s.ids.includes(x.id))?.path, s.name]) : []);
+    const layouts = new Map();
+    const sectionSlide = async (path) => {
+      if (!layouts.has(path)) layouts.set(path, /<p:sldLayout\b[^>]*\btype="secHead"/.test(await zip.read(path)));
+      return layouts.get(path);
+    };
     const blocks = [];
     for (const path of slides) {
       const xml = await zip.read(path);
@@ -210,7 +251,9 @@ export function makeImporter() {
       }
       // A slide with text boxes and no title placeholder: a short first line followed by others reads as its title.
       if (!title && lines.length > 1 && lines[0].length <= 80 && !splitLine(lines[0]) && !BULLET.test(lines[0])) title = lines.shift();
-      blocks.push({ kind: 'slide', title, lines, extra });
+      const layout = links.find((x) => x.type.endsWith('/slideLayout'));
+      const divider = !starts.size && Boolean(title) && Boolean(layout) && await sectionSlide(layout.path);
+      blocks.push({ kind: 'slide', title, lines, extra, ...(starts.has(path) ? { chapter: starts.get(path) } : divider ? { chapter: title, divider } : {}) });
     }
     return blocks;
   }
@@ -220,6 +263,8 @@ export function makeImporter() {
     const xml = await zip.read('word/document.xml');
     const headings = new Set(all(await zip.read('word/styles.xml'), /<w:style\b[\s\S]*?<\/w:style>/g)
       .filter((s) => /<w:name w:val="(?:heading \d|title|subtitle)"/i.test(s)).map((s) => attr(s, 'w:styleId')));
+    const tops = new Set(all(await zip.read('word/styles.xml'), /<w:style\b[\s\S]*?<\/w:style>/g)
+      .filter((s) => /<w:name w:val="heading 1"/i.test(s)).map((s) => attr(s, 'w:styleId')));
     const runs = (p) => all(p, /<w:r[ >][\s\S]*?<\/w:r>/g).map((r) => ({
       bold: /<w:b(?: w:val="(?:1|true|on)")?\s*\/>/.test((r.match(/<w:rPr>[\s\S]*?<\/w:rPr>/) || [''])[0]),
       text: decode(all(r, /<w:t(?: [^>]*)?>[^<]*<\/w:t>|<w:tab\/>|<w:br\b[^>]*\/>|<w:cr\/>/g).map((x) => (x.startsWith('<w:tab') ? '\t' : /^<w:(?:br|cr)/.test(x) ? '\n' : x.replace(/<[^>]+>/g, ''))).join('')),
@@ -234,7 +279,7 @@ export function makeImporter() {
       const text = rs.map((r) => r.text).join('');
       if (!clean(text)) continue;
       const style = attr((el.match(/<w:pStyle\b[^>]*>/) || [''])[0], 'w:val');
-      if (headings.has(style) || /^(?:heading\d|title)$/i.test(style)) { blocks.push({ kind: 'heading', text }); continue; }
+      if (headings.has(style) || /^(?:heading\d|title)$/i.test(style)) { blocks.push({ kind: 'heading', text, ...(tops.has(style) || /^heading1$/i.test(style) ? { top: true } : {}) }); continue; }
       // A bold opening followed by plain words is a term and what it means.
       let k = 0;
       while (k < rs.length && (rs[k].bold || !rs[k].text.trim())) k += 1;
@@ -269,7 +314,7 @@ export function makeImporter() {
     }
     return all(xml, /<table:table[ >][\s\S]*?<\/table:table>|<text:h\b[\s\S]*?<\/text:h>|<text:p\b[^>]*\/>|<text:p\b[\s\S]*?<\/text:p>/g).flatMap((el) => {
       if (el.startsWith('<table:table')) return odRows(el);
-      if (el.startsWith('<text:h')) return [{ kind: 'heading', text: odText(el) }];
+      if (el.startsWith('<text:h')) return [{ kind: 'heading', text: odText(el), ...(attr(el.slice(0, el.indexOf('>') + 1), 'text:outline-level') === '1' ? { top: true } : {}) }];
       return odText(el).split('\n').map((text) => ({ kind: 'line', text }));
     });
   }
@@ -279,7 +324,11 @@ export function makeImporter() {
     const si = (x) => decode(all(x.replace(/<rPh\b[\s\S]*?<\/rPh>/g, ''), /<t(?: [^>]*)?>[^<]*<\/t>/g).map((t) => t.replace(/<[^>]+>/g, '')).join(''));
     const shared = all(await zip.read('xl/sharedStrings.xml'), /<si>[\s\S]*?<\/si>|<si\/>/g).map(si);
     const blocks = [];
+    const byId = new Map((await rels(zip, 'xl/workbook.xml')).map((r) => [r.id, r.path]));
+    const tabs = new Map(all(await zip.read('xl/workbook.xml'), /<sheet\b[^>]*>/g).map((s) => [byId.get(attr(s, 'r:id')), attr(s, 'name')]));
     for (const name of zip.names().filter((n) => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()) {
+      const tab = tabs.size > 1 && !/^sheet\s*\d+$/i.test(tabs.get(name) || '') ? tabs.get(name) : '';
+      let first = true;
       for (const row of all(await zip.read(name), /<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g)) {
         const cells = all(row, /<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g).map((c) => {
           const t = attr(c.slice(0, c.indexOf('>') + 1), 't');
@@ -287,7 +336,7 @@ export function makeImporter() {
           const val = decode((c.match(/<v>([^<]*)<\/v>/) || [])[1] || '');
           return t === 's' ? shared[Number(val)] || '' : val;
         });
-        if (cells.some(clean)) blocks.push({ kind: 'row', cells });
+        if (cells.some(clean)) { blocks.push({ kind: 'row', cells, ...(tab && first ? { chapter: tab } : {}) }); first = false; }
       }
     }
     return blocks;
@@ -299,8 +348,8 @@ export function makeImporter() {
     for (let line of String(text).replace(/\r\n?/g, '\n').split('\n')) {
       line = line.trimEnd();
       if (!line.trim() || /^\s*(?:```|---+|===+|\|?[\s:|-]+\|[\s:|-]*$)/.test(line)) continue;
-      const h = line.match(/^\s{0,3}#{1,6}\s+(.*)$/);
-      if (h) { blocks.push({ kind: 'heading', text: h[1].replace(/\*\*|__/g, '') }); continue; }
+      const h = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+      if (h) { blocks.push({ kind: 'heading', text: h[2].replace(/\*\*|__/g, ''), ...(h[1] === '#' ? { top: true } : {}) }); continue; }
       if (/^\s*\|.*\|\s*$/.test(line)) { blocks.push({ kind: 'row', cells: line.trim().slice(1, -1).split('|').map((c) => c.replace(/\*\*|__|`/g, '')) }); continue; }
       const bold = unbullet(line).match(/^(?:\*\*|__)(.+?)(?:\*\*|__)\s*[:\-\u2013\u2014=]?\s*(.+)$/);
       if (bold) { blocks.push({ kind: 'term', term: bold[1].replace(/:$/, ''), def: bold[2].replace(/\*\*|__/g, '') }); continue; }
@@ -494,7 +543,7 @@ export function makeImporter() {
       if (text.slice(0, 4000).includes('\u0000')) throw new Error('kind');
       if (ext === 'rtf' || text.startsWith('{\\rtf')) blocks = rtf(text);
       else if (/^x?html?$/.test(ext) || /^\s*<(?:!doctype html|html)/i.test(text)) { if (text.length > 3e6) throw new Error('big'); blocks = html(text); }
-      else if (/^(?:csv|tsv)$/.test(ext) || isList(text)) return { list: text, cards: [], left: [], notes };
+      else if (/^(?:csv|tsv)$/.test(ext) || (isList(text) && !/^#{1,6}\s/m.test(text))) return { list: text, cards: [], left: [], notes };
       else blocks = markdown(text);
     }
     return { ...toCards(blocks), notes };

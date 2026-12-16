@@ -11,6 +11,7 @@ Cramdeck is an open-source study app built by [Dimpy Labs](https://cramdeck.fyi)
   - **Learn:** Rounds of 7 mixing multiple choice and typed answers with typo forgiveness, exact number matching, and letter-by-letter diffing.
   - **Match:** Timed 6-pair grid against the clock.
   - **Practice Tests:** Up to 20 mixed multiple choice, true/false, and typed questions with "retake missed".
+- **Chapters:** split one set into chapters and study one, several or all of them. Upload detects them (PowerPoint sections, "Chapter 3" slides and headings), a pasted line like `## Cells` starts one, and a connected AI can set them.
 - **FSRS-6 spaced repetition and exam readiness:** Set an exam date to see predicted recall on exam day, daily study pacing, rest days, catch-up offers, and automatic **crunch mode** (weakest cards first in the final 3 days).
 - **Math and chemistry:** Built-in KaTeX rendering (`$...$`, `$$...$$`, and `\ce{...}` chemistry notation) served from the Worker with strict escaping.
 - **Import and export:** Import from Anki text exports, Quizlet/Knowt tab lists, or CSV with live paste preview. Export back to Quizlet/Knowt or Anki TSV.

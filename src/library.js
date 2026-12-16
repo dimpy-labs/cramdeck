@@ -4,7 +4,7 @@
 // signed-in student can save their own copy or report it. Three reports from different accounts hide a deck until we
 // look. Unpublishing, deleting the set or deleting the account removes it.
 import { getState, setState } from './state.js';
-import { getPage } from './cards.js';
+import { getPage, copyCard } from './cards.js';
 import { SWEAR } from './profanity.js';
 import { dropCrews } from './crews.js';
 
@@ -41,7 +41,7 @@ export async function setProfile(env, change) {
 
 export async function publish(env, setId, subject) {
   const d = await getPage(env, 'cards', setId);
-  const cards = (d?.cards || []).map((c) => ({ front: c.front, back: c.back }));
+  const cards = (d?.cards || []).map(copyCard);
   const title = clean(d?.title, 80);
   const subj = clean(subject, 40);
   if (!env.INDEX || !d || cards.length < 3) return { ok: false, why: 'few' };

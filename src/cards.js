@@ -117,12 +117,14 @@ export async function findPage(env, kind, ref) {
 // a = { title, cards: [{ front, back }], update (an earlier set's title, to add cards to it), tainted }. Dimpy writes
 // what its AI is told; this only stores and answers what happened:
 // { ok, why: 'no_cards'|'no_match'|'tainted', title, n (cards in all), added, update (true when added to one), url, sets }.
+// A card may belong to a chapter (Ethan, 2026-12-15: "chapters within a set of flashcards"): a name kept on the card,
+// so it goes wherever the card is copied. A set has chapters when its cards name them.
+export const copyCard = (c) => ({ front: c.front, back: c.back, ...(c.chapter ? { chapter: c.chapter } : {}) });
+const cleanCard = (c) => copyCard({ front: String(c?.front || '').trim().slice(0, 300), back: String(c?.back || '').trim().slice(0, 600), chapter: String(c?.chapter || '').replace(/\s+/g, ' ').trim().slice(0, 60) });
 // cleanCards: cards from a browser (a guest deck merged on sign-in, src/studysync.js mergeGuest), cleaned the same way.
-export const cleanCards = (l) => (Array.isArray(l) ? l : []).map((c) => ({ front: String(c?.front || '').trim().slice(0, 300), back: String(c?.back || '').trim().slice(0, 600) })).filter((c) => c.front && c.back).slice(0, 300);
+export const cleanCards = (l) => (Array.isArray(l) ? l : []).map(cleanCard).filter((c) => c.front && c.back).slice(0, 300);
 export async function storeCards(env, a) {
-  const cards = (Array.isArray(a.cards) ? a.cards : [])
-    .map((c) => ({ front: String(c?.front || '').trim().slice(0, 300), back: String(c?.back || '').trim().slice(0, 600) }))
-    .filter((c) => c.front && c.back);
+  const cards = (Array.isArray(a.cards) ? a.cards : []).map(cleanCard).filter((c) => c.front && c.back);
   if (!cards.length) return { ok: false, why: 'no_cards' };
   const old = a.update ? await findPage(env, 'cards', a.update) : null;
   if (a.update && !old) return { ok: false, why: 'no_match', sets: (await listPages(env, 'cards')).slice(0, 8).map((p) => p.title) };
@@ -211,6 +213,7 @@ ${CRAM_CSS}
 @media (min-width:760px){.card{height:21rem}.card .s{font-size:1.6rem}.card .s.m{font-size:1.25rem}.grid{grid-template-columns:repeat(4,1fr)}}
 .modes{display:flex;background:var(--soft);border-radius:99px;padding:.25rem;margin:0 0 .8rem}.modes button{flex:1;border:0;background:none;padding:.55rem;border-radius:99px;font-weight:650;color:var(--muted)}.modes .on{background:var(--btn);color:var(--btn-ink)}
 .opts-row{display:flex;gap:.45rem;flex-wrap:wrap;margin:0 0 1rem}
+#chaps .chip{max-width:100%;min-height:2.5rem;gap:.35rem}#chaps .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#chaps .chip small{flex:none;opacity:.6;font-variant-numeric:tabular-nums}
 .bar{height:.4rem;background:var(--soft);border-radius:99px;overflow:hidden;margin:0 0 .6rem}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width var(--dur-fast)}
 .meta{display:flex;justify-content:space-between;align-items:center;font-size:.875rem;color:var(--muted);margin:0 0 .8rem}
 .pill{border-radius:99px;padding:.2rem .6rem;font-weight:700;font-size:.8125rem}.l{background:var(--bad-bg);color:var(--bad)}.k{background:var(--good-bg);color:var(--good)}
@@ -321,6 +324,7 @@ body.focus{background:var(--paper)}
 <div id="ov">
 ${band({ signed: nav.signed, me: raw.me || nav.me || null, active: raw.own ? 'sets' : nav.active || '', back: nav.back || null, h1: esc(deck.title), sub: `<span id="sub">${deck.cards.length} card${deck.cards.length === 1 ? '' : 's'}${deck.by === 'dimpy' ? ' · made by dimpy' : ''}</span>` })}
 <main id="main" class="sheet"><div class="in">
+<div id="chapHome"><div class="opts-row" id="chaps" role="group" aria-label="chapters to study" hidden></div></div>
 <button class="b1 full" id="go" type="button">study</button>
 <div id="modesHome"><div class="modes" id="modes" role="group" aria-label="study mode"><button data-m="flip" class="on">flashcards</button><button data-m="learn" id="learnBtn">learn</button><button data-m="match" id="matchBtn">match</button><button data-m="test" id="testBtn">test</button></div></div>
 <div class="ostats"><div class="stat"><b id="oKnown"></b><div class="meter"><i id="oKnownM"></i></div></div><div class="stat"><b id="oDue"></b><span id="oMin"></span></div>
@@ -360,7 +364,7 @@ ${nav.signed ? tabs(raw.own ? 'sets' : nav.active || '') : ''}
 <div id="done"><div id="cheer" hidden>${MASCOT}</div><h2 id="dh"></h2><p id="dp"></p><div class="row"><button class="go" id="more">keep going with the ones you missed</button><button id="nextMode"></button><button id="all">study all again</button><button id="rvB" type="button">browse cards</button></div><button class="link" id="toSet" type="button">back to the set</button><div id="missedList"></div></div>
 <p class="fine" id="keys"></p>
 </main></div>
-<dialog class="dlg" id="gearDlg" aria-labelledby="gearH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="gearH">options</h2><p class="lbl">mode</p><div id="modesGear"></div><p class="lbl">study</p><div id="chipsGear"></div></dialog>
+<dialog class="dlg" id="gearDlg" aria-labelledby="gearH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="gearH">options</h2><div id="chapGear"></div><p class="lbl">mode</p><div id="modesGear"></div><p class="lbl">study</p><div id="chipsGear"></div></dialog>
 ${raw.own ? `<dialog class="dlg" id="shareDlg" aria-labelledby="shareH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="shareH">share ${esc(deck.title)}</h2>
 <form method="post" action="/study"><input type="hidden" name="u" value="${esc(raw.own.u)}"><input type="hidden" name="act" value="share"><input type="hidden" name="v" value="cards:${esc(raw.own.id)}"><input type="hidden" name="back" value="/me">
 <div class="opts2">${[[1, '1 day'], [7, '7 days'], [30, '30 days'], [0, 'no end date']].map(([n, l]) => `<label><input type="radio" name="days" value="${n}"${n === 7 ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
@@ -376,7 +380,7 @@ let Lv={},seen={},rated={},roundNo=0;
 // A guest deck (a community deck while logged out): at the first saved change a copy of its cards is
 // kept under K-d, off the grade path, so the sets page can add it to their account once they sign in (guestUp).
 // ponytail: when storage is full the copy is not written and that deck stays on this device only.
-const $=(x)=>document.getElementById(x),save=()=>{ver++;localStorage.setItem(K,JSON.stringify(S));if(D.guest&&!save.d){save.d=1;setTimeout(()=>{try{localStorage.setItem(K+'-d',JSON.stringify({title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back}))}))}catch(e){}},0)}push()};
+const $=(x)=>document.getElementById(x),save=()=>{ver++;localStorage.setItem(K,JSON.stringify(S));if(D.guest&&!save.d){save.d=1;setTimeout(()=>{try{localStorage.setItem(K+'-d',JSON.stringify({title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter}))}))}catch(e){}},0)}push()};
 // Signed in: the owner's set page gets the token (O) from the server, never from the address or storage, so a link
 // they copy to a friend never carries it (older builds kept it in storage; that copy is cleared here). Progress goes
 // up a second after a change and comes back merged (newest review wins, and a review they undid stays undone), so every device they open it on
@@ -464,7 +468,7 @@ parts.forEach(([ch,off])=>{if(!off)return l.append(ch);const e=document.createEl
 if(a.length*b.length<=40000){line('you',ta,'x');line('answer',tb,'m')}else{const t=document.createElement('span');t.textContent='you typed: '+a;wrap.append(t)}return wrap}
 function cheer(on){const c=$('cheer');c.hidden=!on;if(on){const m=c.firstChild;m.classList.remove('hop');void m.offsetWidth;m.classList.add('hop')}}
 // When nothing is due: the next day a card comes back on this set, and how many come back that day.
-function nextText(){const now=Date.now(),dues=D.cards.map((_,n)=>S[n]&&S[n].due).filter((t)=>t>now);if(!dues.length)return'';const day=(t)=>new Date(t).toLocaleDateString('en-CA'),first=day(Math.min(...dues)),k=dues.filter((t)=>day(t)===first).length;
+function nextText(){const now=Date.now(),dues=D.cards.map((_,n)=>inCh(n)&&S[n]&&S[n].due).filter((t)=>t>now);if(!dues.length)return'';const day=(t)=>new Date(t).toLocaleDateString('en-CA'),first=day(Math.min(...dues)),k=dues.filter((t)=>day(t)===first).length;
 const t0=new Date();t0.setHours(0,0,0,0);const n=Math.round((Date.parse(first+'T00:00:00')-t0.getTime())/DAY);return k+' card'+(k===1?' comes':'s come')+' back '+(n<=1?'tomorrow':n<7?'in '+n+' days':'on '+new Date(first+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}).toLowerCase())+'.'}
 function knownCount(){return D.cards.filter((_,n)=>S[n]&&S[n].s>=2).length}
 function sub(){$('sub').textContent=N+' card'+(N===1?'':'s')+' · '+knownCount()+' known'+(D.by==='dimpy'?' · made by dimpy':'')}
@@ -473,7 +477,17 @@ const KEYS={flip:'space flips, arrow keys sort.',
 learn:'pick it, then type it. a typo or two is fine.',
 match:'tap a term, then its match. a wrong pair adds a second.',
 test:'answers show when you submit.'};
-function pool(){const p=order.filter((n)=>(all||mode!=='flip'||due(n)||crunch())&&(!onlyStar||(S[n]&&S[n].star)));return crunch()?weakest(p):p}
+// Chapters (the names on the cards, in the order they first appear): none picked means the whole set. The pick is kept
+// on this device and holds in every mode; the set's own numbers (known, ready, the exam plan) stay about the whole set.
+const chOf=(n)=>D.cards[n].chapter||'',CHS=[...new Set(D.cards.map((c)=>c.chapter||''))];
+let picked=new Set();try{picked=new Set(JSON.parse(localStorage.getItem(K+'-ch')||'[]').filter((x)=>CHS.includes(x)))}catch(e){}
+const inCh=(n)=>!picked.size||picked.has(chOf(n));
+function chapters(){const box=$('chaps');if(CHS.length<2){box.hidden=true;return}box.hidden=false;box.innerHTML='';
+const chip=(label,count,on,pressed)=>{const b=document.createElement('button'),t=document.createElement('span'),c=document.createElement('small');b.type='button';b.className='chip'+(pressed?' on':'');b.setAttribute('aria-pressed',String(pressed));t.textContent=label;c.textContent=count;b.append(t,c);b.onclick=on;box.append(b)};
+chip('all',N,()=>pickCh(null),!picked.size);
+CHS.forEach((c)=>chip(c||'no chapter',D.cards.filter((_,n)=>chOf(n)===c).length,()=>pickCh(c),picked.has(c)))}
+function pickCh(c){if(c===null)picked.clear();else if(!picked.delete(c))picked.add(c);if(picked.size===CHS.length)picked.clear();localStorage.setItem(K+'-ch',JSON.stringify([...picked]));all=false;chapters();if($('st').hidden){overview();return}$('gearDlg').close();build()}
+function pool(){const p=order.filter((n)=>inCh(n)&&(all||mode!=='flip'||due(n)||crunch())&&(!onlyStar||(S[n]&&S[n].star)));return crunch()?weakest(p):p}
 const askH=(n)=>termFirst?D.cards[n].fh:D.cards[n].bh,answerH=(n)=>termFirst?D.cards[n].bh:D.cards[n].fh;
 function put(el,t,h){if(h){const s=document.createElement('span');s.innerHTML=h;el.append(s)}else el.append(t)}
 function face(el,label,t,h){el.innerHTML='<small>'+label+'</small>';put(el,t,h);size(el,t)}
@@ -491,7 +505,7 @@ function nextIvl(n,g){const was=S[n]||{};return capIvl(review(was.s?was:null,g,D
 const backIn=(v)=>v<1?'again soon':v===1?'back tomorrow':'back in '+v+' days';
 // Review (the chip in flashcards): the cards due now, then the new ones, graded again, hard, good or easy.
 // Nothing is queued: what comes next is read from the cards' own state, so a grade or an undo can never skip or repeat one.
-const GN=['','again','hard','good','easy'],isNew=(n)=>!(S[n]&&S[n].s),inStep=(n)=>Boolean(S[n]&&S[n].st),dueNow=(n)=>!isNew(n)&&S[n].due<=Date.now(),starOk=(n)=>!onlyStar||Boolean(S[n]&&S[n].star);
+const GN=['','again','hard','good','easy'],isNew=(n)=>!(S[n]&&S[n].s),inStep=(n)=>Boolean(S[n]&&S[n].st),dueNow=(n)=>!isNew(n)&&S[n].due<=Date.now(),starOk=(n)=>inCh(n)&&(!onlyStar||Boolean(S[n]&&S[n].star));
 const rvWant=()=>{const p=localStorage.getItem(K+'-rv');return p?p==='1':D.cards.some((_,n)=>dueNow(n))};
 let rv=rvWant(),rvTouched=false,rvSend,cur=-1,shown=false,lockT=0,U=[],cnt=[0,0,0,0,0],doneN=0,parked=false,waitT=0;
 const say=(t)=>{$('sr').textContent=t},plural=(n,a,b)=>n+' card'+(n===1?a:b);
@@ -503,7 +517,7 @@ const stepL=(ready)=>order.filter((n)=>starOk(n)&&inStep(n)&&(S[n].due<=Date.now
 // The sync pill while review is on: says so when offline or when sends keep failing, and nothing otherwise.
 const net=()=>!O?'':!navigator.onLine?'offline':fails>=3?'not synced':'',netUi=()=>{if(mode==='flip'&&rv)$('cl').textContent=net()};
 // While Review is on, #sr says each grade, so the toast is not read out as well.
-function rvUi(){const fl=mode==='flip',n=D.cards.filter((_,k)=>dueNow(k)).length;$('rvChip').hidden=$('undo').hidden=!fl;$('toast').setAttribute('aria-live',fl&&rv?'off':'polite');$('st').querySelector('.fbar').classList.toggle('fl',fl);
+function rvUi(){const fl=mode==='flip',n=order.filter((k)=>inCh(k)&&dueNow(k)).length;$('rvChip').hidden=$('undo').hidden=!fl;$('toast').setAttribute('aria-live',fl&&rv?'off':'polite');$('st').querySelector('.fbar').classList.toggle('fl',fl);
 $('rvChip').setAttribute('aria-pressed',String(rv));$('rvN').textContent=!rv&&n?(n>99?'99+':String(n)):'';$('rvDue').textContent=plural(n,'','s')+' due';
 $('undo').style.visibility=rv?'':'hidden';$('undo').setAttribute('aria-disabled',String(!U.length))}
 function rvShow(force,flipped){clearTimeout(waitT);const n=force??stepL(true)[0]??rvQ()[0]??-1,left=rvQ().length+stepL(true).length+stepL(false).length,total=doneN+left;cur=n;
@@ -531,7 +545,7 @@ cnt[e.g]--;doneN--;parked=false;pace();rvUi();toast('undone. grade it again.',40
 // The end of a review: "almost done." while cards in a step wait to come back, else what is next, the session's grades and readiness.
 function rvEnd(){const now=Date.now();$('study').style.display='none';sb(false);$('done').style.display='block';$('done').classList.add('rvd');cheer(false);$('missedList').innerHTML='';$('pos').textContent='';
 if(stepL(true).length||stepL(false).length){parked=true;return rvWait()}parked=false;
-const fut=D.cards.map((_,k)=>!isNew(k)&&S[k].due).filter((t)=>t>now),lines=[];
+const fut=D.cards.map((_,k)=>inCh(k)&&!isNew(k)&&S[k].due).filter((t)=>t>now),lines=[];
 if(fut.length)lines.push('next card due in '+ivLabel(Math.min(...fut)-now)+'.');
 if(doneN)lines.push('again '+cnt[1]+' · hard '+cnt[2]+' · good '+cnt[3]+' · easy '+cnt[4]);
 if(examDate()&&daysLeft()>0&&D.cards.some((_,k)=>!isNew(k)))lines.push('readiness about '+readiness()+'%');
@@ -684,7 +698,7 @@ $('exp').onclick=()=>{$('out').hidden=false;const t=lines();$('ta').value=t;$('t
 const MURL={flip:'flashcards',learn:'learn',match:'match',test:'test'},UMODE={flashcards:'flip',learn:'learn',match:'match',test:'test'};
 const lastMode=()=>{const m=localStorage.getItem(K+'-mode');return MURL[m]&&(m!=='match'||N>=3)?m:'flip'};
 function view(st,toHistory){$('ov').hidden=st;$('st').hidden=!st;document.body.classList.toggle('focus',st);
-if(st){$('modesGear').append($('modes'));$('chipsGear').append($('chips'));$('mName').textContent=NAMES[mode];localStorage.setItem(K+'-mode',mode);modeSend=mode;push()}else{$('modesHome').append($('modes'));$('chipsHome').append($('chips'));U=[];parked=false;clearTimeout(waitT);overview()}
+if(st){$('chapGear').append($('chaps'));$('modesGear').append($('modes'));$('chipsGear').append($('chips'));$('mName').textContent=NAMES[mode];localStorage.setItem(K+'-mode',mode);modeSend=mode;push()}else{$('chapHome').append($('chaps'));$('modesHome').append($('modes'));$('chipsHome').append($('chips'));U=[];parked=false;clearTimeout(waitT);overview()}
 if(toHistory)history.pushState({st},'',st?'?m='+MURL[mode]:location.pathname);scrollTo(0,0)}
 function start(m){brw=false;if(m!==mode)setMode(m);else build();view(true,true)}
 // Due counts cards studied before and due now; cards never studied are counted as new, not due.
@@ -692,11 +706,11 @@ function overview(){const k=knownCount(),d=D.cards.filter((_,n)=>dueNow(n)).leng
 $('oDue').innerHTML='';$('oDue').append(d+' ');const s2=document.createElement('small');s2.textContent='due';$('oDue').append(s2);$('oMin').textContent=d?'about '+Math.max(1,Math.round(d/3))+' minute'+(Math.max(1,Math.round(d/3))===1?'':'s'):'nothing due. '+(nw?nw+' new card'+(nw===1?'':'s')+' to learn.':nextText()||'come back later.');
 const on=examDate()&&daysLeft()>0,rb=$('oReadyB');rb.innerHTML='';rb.append(on?readiness()+'% ':'no exam ');const s3=document.createElement('small');s3.textContent=on?'ready':'yet';rb.append(s3);
 $('oReady').textContent=on?'':examDate()?'that exam has passed. pick the next one.':'add your exam date and cramdeck paces you to it.';
-$('go').textContent='study: '+NAMES[lastMode()];terms()}
-function terms(){const box=$('terms');box.innerHTML='';const g={learn:[],none:[],known:[]};D.cards.forEach((_,n)=>{const s=S[n];(s&&s.s>=2?g.known:s&&s.s?g.learn:g.none).push(n)});const studied=g.learn.length+g.known.length>0;
+$('go').textContent='study '+(picked.size?(picked.size===1?'this chapter':picked.size+' chapters'):'')+': '+NAMES[lastMode()];chapters();terms()}
+function terms(){const box=$('terms');box.innerHTML='';const g={learn:[],none:[],known:[]};D.cards.forEach((_,n)=>{if(!inCh(n))return;const s=S[n];(s&&s.s>=2?g.known:s&&s.s?g.learn:g.none).push(n)});const studied=g.learn.length+g.known.length>0;
 [['learn','still learning'],['none','not studied yet'],['known','known']].forEach(([k,label])=>{if(!g[k].length)return;if(studied){const h=document.createElement('h3');h.className='tg '+k;h.textContent=label+' ('+g[k].length+')';box.append(h)}
 g[k].forEach((n)=>{const r=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span'),st=document.createElement('button');r.className='trow';put(a,D.cards[n].front,D.cards[n].fh);put(b,D.cards[n].back,D.cards[n].bh);
-const on=Boolean(S[n]&&S[n].star);st.type='button';st.className='tstar'+(on?' on':'');st.textContent='★';st.setAttribute('aria-label','star this card');st.setAttribute('aria-pressed',String(on));st.onclick=()=>{const s=S[n]||{};s.star=!s.star;S[n]=s;save();terms()};r.append(a,b,st);box.append(r)})});$('tCount').textContent='('+N+')'}
+const on=Boolean(S[n]&&S[n].star);st.type='button';st.className='tstar'+(on?' on':'');st.textContent='★';st.setAttribute('aria-label','star this card');st.setAttribute('aria-pressed',String(on));st.onclick=()=>{const s=S[n]||{};s.star=!s.star;S[n]=s;save();terms()};r.append(a,b,st);box.append(r)})});$('tCount').textContent='('+(g.learn.length+g.none.length+g.known.length)+')'}
 $('go').onclick=()=>start(lastMode());
 $('close').onclick=()=>{if(history.state&&history.state.st&&history.length>1)history.back();else{view(false,false);history.replaceState({st:false},'',location.pathname)}};
 $('toSet').onclick=()=>$('close').click();$('gear').onclick=()=>$('gearDlg').showModal();
@@ -704,7 +718,7 @@ if($('shareBtn'))$('shareBtn').onclick=()=>$('shareDlg').showModal();
 // A signed-in viewer of someone's share link: "save to my sets" adds the deck to their own account with the progress
 // made in this browser (POST /merge, the sign-in cookie says whose). Never by itself. Then this browser's copy goes.
 if($('saveBtn'))$('saveBtn').onclick=async()=>{const b=$('saveBtn');b.disabled=true;let j=null;
-try{const r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({src:K.slice(12),title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back})),prog:S,exam:localStorage.getItem(K+'-exam')||undefined})});j=r.ok?await r.json():null}catch(e){}
+try{const r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({src:K.slice(12),title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter})),prog:S,exam:localStorage.getItem(K+'-exam')||undefined})});j=r.ok?await r.json():null}catch(e){}
 if(j&&j.ok){Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k));return location.assign('/study?why=saved')}
 b.disabled=false;toast(j&&j.why==='full'?'you have 40 sets, the most an account holds. delete one, then save again.':"couldn't save it. try again.",6000)};
 addEventListener('popstate',(e)=>{const st=Boolean(e.state&&e.state.st);if(st!==!$('st').hidden)view(st,false)});
@@ -755,8 +769,12 @@ function csvPair(l) {
   return at > 0 ? [l.slice(0, at), l.slice(at + 1)] : null;
 }
 export function parseCards(text, limit = 300) {
+  let chapter = '';
   return String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => {
     const l = line.trim();
+    // "## Cells" puts the lines under it in that chapter; a bare "##" ends it.
+    const head = /^##(?:\s+(.*))?$/.exec(l);
+    if (head) { chapter = (head[1] || '').trim().slice(0, 60); return null; }
     if (!l || /^#[a-z ]+:\S/.test(l)) return null;
     let pair = null;
     const tab = l.indexOf('\t');
@@ -766,7 +784,7 @@ export function parseCards(text, limit = 300) {
       const at = [' - ', ': ', ' = '].map((sep) => [l.indexOf(sep), sep]).filter(([k]) => k > 0).sort((a, b) => a[0] - b[0])[0];
       pair = at ? [l.slice(0, at[0]), l.slice(at[0] + at[1].length)] : csvPair(l);
     }
-    return pair ? { front: plain(pair[0]).slice(0, 300), back: plain(pair[1]).slice(0, 600) } : null;
+    return pair ? { front: plain(pair[0]).slice(0, 300), back: plain(pair[1]).slice(0, 600), ...(chapter ? { chapter } : {}) } : null;
   }).filter((c) => c && c.front && c.back).slice(0, limit);
 }
 // The parser above as browser code, for the set editor.

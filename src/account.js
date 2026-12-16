@@ -8,7 +8,7 @@
 // key, the 4th part of the study token; ops from Dimpy come only through the CramdeckInternal RPC entrypoint.
 import { cleanEnv, sameText, pageToken } from './crypto.js';
 import { getState, setState } from './state.js';
-import { getPage, listPages, dropPage, pageLink, putPage, parseCards, listShares, addShare, dropShare, shareLink, storeCards, findPage, ownLink, setLink } from './cards.js';
+import { getPage, listPages, dropPage, pageLink, putPage, parseCards, listShares, addShare, dropShare, shareLink, storeCards, findPage, ownLink, setLink, cleanCards, copyCard } from './cards.js';
 import { getProfile, setProfile, publish, unpublish, published, dropLibrary } from './library.js';
 import { syncProgress, mergeGuest, remapProgress, studyLine, studyStats, studyNudge, studyStreak, studyDay, getPrefs, setPrefs, okTz } from './studysync.js';
 import { teachBack } from './teach.js';
@@ -159,7 +159,7 @@ export class Account {
     if (body.op === 'study') {
       if (member.name && member.name !== env.NAME) { await setState(env, 'name', String(member.name).slice(0, 40)); env.NAME = String(member.name).slice(0, 40); }
       const stats = Object.fromEntries((await studyStats(env, Date.now(), tz)).map((x) => [x.id, { known: x.known, due: x.due, dueNow: x.dueNow, newN: x.newN, studied: x.studied, exam: x.exam, ready: x.ready, mode: x.mode, next: x.next, nextN: x.nextN }]));
-      const sets = await Promise.all((await listPages(env, 'cards')).map(async (p) => { const d = await getPage(env, 'cards', p.id); return { id: p.id, title: p.title, n: (d?.cards || []).length, url: setLink(this.env, p.id), cards: (d?.cards || []).map((c) => ({ front: c.front, back: c.back })), ...(stats[p.id] || {}) }; }));
+      const sets = await Promise.all((await listPages(env, 'cards')).map(async (p) => { const d = await getPage(env, 'cards', p.id); return { id: p.id, title: p.title, n: (d?.cards || []).length, url: setLink(this.env, p.id), cards: (d?.cards || []).map(copyCard), ...(stats[p.id] || {}) }; }));
       const titles = Object.fromEntries(sets.map((p) => [p.id, p.title]));
       const shares = await Promise.all((await listShares(env)).filter((s) => titles[s.id]).map(async (s) => ({ sh: s.sh, id: s.id, title: titles[s.id], until: s.until, url: s.code ? `${this.env.PUBLIC_URL}/s/${s.code}` : await shareLink(this.env, env.USER_ID, s.id, s.sh, s.until) })));
       return { apps: await listApps(env), mcp: `${this.env.PUBLIC_URL.replace(/\/$/, '')}/mcp`, shares, profile: await getProfile(env), published: await published(env), google: standalone, now: Date.now(), today: studyDay(Date.now(), tz), name: env.NAME || null, paid: Boolean(member.paid), weekLeft: member.weekLeft !== false, streak: await studyStreak(env, tz), prefs: await getPrefs(env), tz, sets };
@@ -195,7 +195,7 @@ export class Account {
       if (body.act === 'cards_new' && body.copy && (await listPages(env, 'cards')).length >= 40) return { ok: false, why: 'full' };
       // The card-by-card editor sends the cards as JSON; a pasted list (or an older form) as text.
       let cards = [];
-      try { const j = body.cards ? JSON.parse(body.cards) : null; if (Array.isArray(j)) cards = j.map((c) => ({ front: String(c?.front || '').trim().slice(0, 300), back: String(c?.back || '').trim().slice(0, 600) })).filter((c) => c.front && c.back).slice(0, 300); } catch { cards = []; }
+      try { const j = body.cards ? JSON.parse(body.cards) : null; if (Array.isArray(j)) cards = cleanCards(j); } catch { cards = []; }
       if (!cards.length) cards = parseCards(body.text);
       const id = body.act === 'cards_edit' && /^[0-9a-f]{24}$/.test(v) ? v : null;
       const was = id ? await getPage(env, 'cards', id) : null;

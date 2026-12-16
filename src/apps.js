@@ -3,7 +3,7 @@
 // sharing and publishing, the community and their crews. Nothing here deletes a set or a crew. Deleting the account
 // deletes these with everything else.
 import { getState, setState } from './state.js';
-import { getPage, listPages, putPage, setLink, cleanCards, listShares, addShare, dropShare, shareLink, SHARE_DAYS } from './cards.js';
+import { getPage, listPages, putPage, setLink, cleanCards, listShares, addShare, dropShare, shareLink, SHARE_DAYS, copyCard } from './cards.js';
 import { syncProgress, studyStats, getPrefs } from './studysync.js';
 import { getProfile, publish, unpublish, published, search, getDeck as communityDeck, countSave } from './library.js';
 import { myCrews, isMember, getCrew, crewPage, makeCrew, addDeck, getDeck as crewDeck, setExam } from './crews.js';
@@ -27,7 +27,7 @@ const hexId = (v, n) => (new RegExp(`^[0-9a-f]{${n}}$`).test(v || '') ? v : null
 // A real calendar day that is not past (a day of slack for time zones).
 const examDay = (d, now) => (/^\d{4}-\d\d-\d\d$/.test(d || '') && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d) && d >= new Date(now - 86400000).toISOString().slice(0, 10) ? d : null);
 const BAD_DATE = 'send date as YYYY-MM-DD, today or later.';
-const front = (c) => ({ front: c.front, back: c.back });
+const front = copyCard;
 export const dropApp = async (env, id) => save(env, 'apps', (await load(env, 'apps')).filter((a) => a.id !== id));
 
 // The student pressed allow: a code the app trades once, within five minutes, for its tokens.

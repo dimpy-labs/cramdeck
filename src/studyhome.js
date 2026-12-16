@@ -235,6 +235,7 @@ main{max-width:46rem;margin:0 auto;padding:.4rem 1.25rem max(2rem,env(safe-area-
 label.lbl{display:block;font-size:.875rem;font-weight:650;margin:0 0 .35rem}.title{font-size:1.125rem!important;font-weight:650;margin:0 0 1rem}
 .seg{display:flex;background:var(--soft);border-radius:99px;padding:.25rem;margin:0 0 1rem;max-width:22rem}.seg button{flex:1;border:0;background:none;min-height:2.5rem;border-radius:99px;font:inherit;font-weight:650;font-size:.875rem;color:var(--muted);cursor:pointer}.seg button[aria-pressed=true]{background:var(--btn);color:var(--btn-ink)}
 .cards{display:grid;gap:.6rem;counter-reset:c}
+.chrow{display:grid;grid-template-columns:1.6rem 1fr auto;gap:.5rem;align-items:center;margin-top:.8rem}.chrow:first-child{margin-top:0}.chrow::before{content:'§';font-family:Fraunces,Georgia,serif;text-align:right;color:var(--muted)}.chrow input{font-weight:650}
 .cardrow{display:grid;grid-template-columns:1.6rem 1fr auto;gap:.5rem;align-items:start;counter-increment:c}
 .cardrow::before{content:counter(c);font-size:.8125rem;color:var(--muted);padding-top:.8rem;text-align:right}
 .cardrow .two{display:grid;gap:.4rem;grid-template-columns:1fr}@media (min-width:560px){.cardrow .two{grid-template-columns:1fr 1.6fr}}
@@ -255,8 +256,8 @@ label.lbl{display:block;font-size:.875rem;font-weight:650;margin:0 0 .35rem}.tit
 <main id="main">
 <label class="lbl" for="title">set name</label><input type="text" class="title" name="title" id="title" placeholder="like bio ch 3" maxlength="80" required>
 <div class="seg" role="group" aria-label="how to add cards"><button type="button" id="toRows" aria-pressed="true">card by card</button><button type="button" id="toPaste" aria-pressed="false">paste a list</button><button type="button" id="toUp" aria-pressed="false">upload a file</button></div>
-<div id="rows"><p id="note" aria-live="polite" hidden></p><div class="cards" id="cardList"></div><div class="bar2"><button class="add" type="button" id="addCard">+ add card</button></div><details id="left" hidden><summary></summary><div></div></details></div>
-<div id="paste" hidden><label class="lbl" for="pasteText">one card a line</label><textarea id="pasteText" placeholder="term - definition. quizlet, knowt and anki exports work."></textarea><div id="prev" aria-live="polite"></div>
+<div id="rows"><p id="note" aria-live="polite" hidden></p><div class="cards" id="cardList"></div><div class="bar2"><button class="add" type="button" id="addCard">+ add card</button><button class="link" type="button" id="addChap">+ add chapter</button></div><details id="left" hidden><summary></summary><div></div></details></div>
+<div id="paste" hidden><label class="lbl" for="pasteText">one card a line</label><textarea id="pasteText" placeholder="term - definition. quizlet, knowt and anki exports work. a line like ## cells starts a chapter."></textarea><div id="prev" aria-live="polite"></div>
 </div>
 <div id="up" hidden><a class="tip" href="/connect" target="_blank" rel="noopener"><i aria-hidden="true">i</i><span><b>we recommend using your own ai to upload these for the best results.</b><small>connect claude or chatgpt</small></span></a>
 <label class="add drop" id="drop">choose a file<input type="file" id="file" accept=".pptx,.pdf,.docx,.xlsx,.odp,.odt,.ods,.txt,.md,.csv,.tsv,.html,.htm,.rtf,image/*"></label>
@@ -266,31 +267,37 @@ label.lbl{display:block;font-size:.875rem;font-weight:650;margin:0 0 .35rem}.tit
 <script nonce="${nonce}">
 const $=(x)=>document.getElementById(x),SET=JSON.parse($('set').textContent),list=$('cardList');
 function row(front,back){const r=document.createElement('div');r.className='cardrow';r.innerHTML='<div class="two"><textarea rows="1" maxlength="300" placeholder="term" aria-label="term"></textarea><textarea rows="1" maxlength="600" placeholder="definition" aria-label="definition"></textarea></div><button type="button" class="x" aria-label="delete card">×</button>';
-const [a,b]=r.querySelectorAll('textarea');a.value=front||'';b.value=back||'';r.querySelector('.x').onclick=()=>{r.remove();if(!list.children.length)row()};
+const [a,b]=r.querySelectorAll('textarea');a.value=front||'';b.value=back||'';r.querySelector('.x').onclick=()=>{r.remove();if(!list.querySelector('.cardrow'))row()};
 b.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&!e.shiftKey&&r===list.lastElementChild){e.preventDefault();row().querySelector('textarea').focus()}});list.append(r);return r}
+// A chapter is a heading row: the cards under it, down to the next one, belong to it.
+function chap(name){const r=document.createElement('div');r.className='chrow';r.innerHTML='<input type="text" maxlength="60" placeholder="chapter name" aria-label="chapter name"><button type="button" class="x" aria-label="remove chapter heading">×</button>';r.querySelector('input').value=name||'';r.querySelector('.x').onclick=()=>{r.remove();count()};list.append(r);return r}
+function fill(cards){let at='';for(const r of list.children)if(r.className==='chrow')at=r.querySelector('input').value;for(const c of cards){const ch=c.chapter||'';if(ch!==at){chap(ch);at=ch}row(c.front,c.back)}}
 // The server's own parser (src/cards.js parseCards), every card (the preview says when it is over 300).
 ${PARSE_JS}
-function parse(text){return parseCards(text,1e9).map((c)=>[c.front,c.back])}
-function rowsNow(){return[...list.children].map((r)=>[...r.querySelectorAll('textarea')].map((t)=>t.value.trim())).filter(([a,b])=>a&&b)}
+function parse(text){return parseCards(text,1e9)}
+function rowsNow(){const out=[];let ch='';for(const r of list.children){if(r.className==='chrow'){ch=r.querySelector('input').value.trim();continue}const[a,b]=[...r.querySelectorAll('textarea')].map((t)=>t.value.trim());if(a&&b)out.push(ch?{front:a,back:b,chapter:ch}:{front:a,back:b})}return out}
+function asText(cards){let at='';return cards.map((c)=>{const ch=c.chapter||'',head=ch===at?'':('## '+ch).trim()+'\\n';at=ch;return head+c.front+'\\t'+c.back}).join('\\n')}
 const pasting=()=>!$('paste').hidden;
 // Every box shows all of its words, so a card can be checked at a glance (browsers without field-sizing get this).
 const fit=(t)=>{if(!CSS.supports('field-sizing','content')&&t.offsetParent){t.style.height='auto';t.style.height=t.scrollHeight+3+'px'}};
 function mode(m){for(const [id,b] of [['rows','toRows'],['paste','toPaste'],['up','toUp']]){$(id).hidden=id!==m;$(b).setAttribute('aria-pressed',String(id===m))}if(m==='paste')preview();else{count();list.querySelectorAll('textarea').forEach(fit)}}
 function count(){const n=Math.min(rowsNow().length,300);$('saveBtn').textContent=!$('rows').hidden&&n&&!$('note').hidden?'save '+n+' card'+(n===1?'':'s'):'save set'}
 // The paste preview: how many cards the list makes and the first three, before saving.
-function preview(){const t=$('pasteText').value,p=parse(t),lines=t.split(/\\r?\\n/).filter((l)=>l.trim()&&!/^#[a-z ]+:\\S/.test(l.trim())).length,skip=lines-p.length,box=$('prev');box.innerHTML='';if(!lines){$('saveBtn').textContent='save set';return}
+function preview(){const t=$('pasteText').value,p=parse(t),lines=t.split(/\\r?\\n/).filter((l)=>l.trim()&&!/^#[a-z ]+:\\S|^##(\\s|$)/.test(l.trim())).length,skip=lines-p.length,box=$('prev');box.innerHTML='';if(!lines){$('saveBtn').textContent='save set';return}
 const b=document.createElement('b');b.textContent=p.length+' card'+(p.length===1?'':'s')+' found'+(skip?', '+skip+' line'+(skip===1?'':'s')+' skipped (no term and definition)':'')+(p.length>300?'. a set holds 300, so the first 300 are saved':'');box.append(b);
-if(p.length){const g=document.createElement('div');g.className='pv';p.slice(0,3).forEach(([a,c])=>{const x=document.createElement('span'),y=document.createElement('span');x.textContent=a;y.textContent=c;g.append(x,y)});box.append(g);if(p.length>3){const m=document.createElement('small');m.textContent='and '+(p.length-3)+' more';box.append(m)}}
+const chs=new Set(p.map((c)=>c.chapter).filter(Boolean)).size;if(chs)b.textContent+=', in '+chs+' chapter'+(chs===1?'':'s');
+if(p.length){const g=document.createElement('div');g.className='pv';p.slice(0,3).forEach((c)=>{const x=document.createElement('span'),y=document.createElement('span');x.textContent=c.front;y.textContent=c.back;g.append(x,y)});box.append(g);if(p.length>3){const m=document.createElement('small');m.textContent='and '+(p.length-3)+' more';box.append(m)}}
 const n=Math.min(p.length,300);$('saveBtn').textContent=n?'save '+n+' card'+(n===1?'':'s'):'save set'}
 $('pasteText').addEventListener('input',preview);
-$('toPaste').onclick=()=>{if(pasting())return;$('pasteText').value=rowsNow().map(([a,b])=>a+'\\t'+b).join('\\n');mode('paste');$('pasteText').focus()};
-$('toRows').onclick=()=>{if(pasting()){const p=parse($('pasteText').value);list.innerHTML='';(p.length?p:[['','']]).forEach(([a,b])=>row(a,b))}mode('rows')};
-$('toUp').onclick=()=>{if(pasting()){const p=parse($('pasteText').value);if(p.length){list.innerHTML='';p.forEach(([a,b])=>row(a,b))}}mode('up')};
+$('toPaste').onclick=()=>{if(pasting())return;$('pasteText').value=asText(rowsNow());mode('paste');$('pasteText').focus()};
+$('toRows').onclick=()=>{if(pasting()){const p=parse($('pasteText').value);list.innerHTML='';fill(p.length?p:[{}])}mode('rows')};
+$('toUp').onclick=()=>{if(pasting()){const p=parse($('pasteText').value);if(p.length){list.innerHTML='';fill(p)}}mode('up')};
 list.addEventListener('input',(e)=>{fit(e.target);count()});list.addEventListener('click',count);
 $('addCard').onclick=()=>row().querySelector('textarea').focus();
+$('addChap').onclick=()=>{const last=list.lastElementChild,h=chap('');if(last&&last.className==='cardrow'&&![...last.querySelectorAll('textarea')].some((t)=>t.value.trim()))last.remove();row();h.querySelector('input').focus()};
 // A file becomes cards here on the device (src/importer.js, served as /import.js). pdf.js and the text reader for scans
 // and photos load only when a file needs them.
-let reader=null,ocr=null,busy=false;
+let reader=null,ocr=null,busy=false,firstFile='';
 const say=(t)=>{$('upStat').textContent=t};
 const tools={say,canvas:(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c},
 pdf:async()=>{const p=await import('${VENDOR}/pdf.mjs');p.GlobalWorkerOptions.workerSrc='${VENDOR}/pdf.worker.mjs';return p},
@@ -302,9 +309,12 @@ const name=f.name.replace(/[.][^.]+$/,'').slice(0,80);
 if(r.list!==undefined){$('pasteText').value=r.list;if(!$('title').value)$('title').value=name;say('');mode('paste');return}
 if(!r.cards.length&&!r.left.length){say("no words found in that file.");return}
 if(!$('title').value)$('title').value=name;
-[...list.children].forEach((x)=>{if([...x.querySelectorAll('textarea')].every((t)=>!t.value.trim()))x.remove()});
-const room=Math.max(0,300-list.children.length),over=r.cards.slice(room),made=r.cards.slice(0,room);
-made.forEach((c)=>row(c.front,c.back));if(!list.children.length)row();
+list.querySelectorAll('.cardrow').forEach((x)=>{if([...x.querySelectorAll('textarea')].every((t)=>!t.value.trim()))x.remove()});
+const had=list.querySelectorAll('.cardrow').length;if(!had)list.innerHTML='';
+const room=Math.max(0,300-had),over=r.cards.slice(room),made=r.cards.slice(0,room);
+// A second file without chapters of its own: each file is a chapter.
+if(had&&!made.some((c)=>c.chapter)){if(firstFile&&!list.querySelector('.chrow'))list.prepend(chap(firstFile));made.forEach((c)=>{c.chapter=name.slice(0,60)})}else if(!had)firstFile=made.some((c)=>c.chapter)?'':name.slice(0,60);
+fill(made);if(!list.querySelector('.cardrow'))row();
 $('note').textContent=(made.length?made.length+' card'+(made.length===1?'':'s')+' from '+f.name+'. check them before you save.':'nothing in '+f.name+' was set out as cards. make them from the lines below.')+(over.length?' a set holds 300, so '+over.length+' are listed below.':'')+(r.notes.length?' '+r.notes.join(' '):'');
 $('note').hidden=false;leftover([...over.map((c)=>c.front+': '+c.back),...r.left],!made.length);say('');mode('rows')}
 catch(e){say(WHY[e&&e.message]||"couldn't read that file. check your connection and try again.");console.error(e)}
@@ -316,8 +326,8 @@ for(const t of lines){const d=document.createElement('div'),x=document.createEle
 b.onclick=()=>{const short=t.length<=80,r=row(short?t:'',short?'':t);d.remove();head();count();r.querySelectorAll('textarea')[short?1:0].focus()};d.append(x,b);into.append(d)}head()}
 $('file').onchange=()=>take($('file').files[0]);
 const drop=$('drop');['dragenter','dragover'].forEach((n)=>drop.addEventListener(n,(e)=>{e.preventDefault();drop.classList.add('over')}));['dragleave','drop'].forEach((n)=>drop.addEventListener(n,(e)=>{e.preventDefault();drop.classList.remove('over')}));drop.addEventListener('drop',(e)=>take(e.dataTransfer.files[0]));
-$('editor').onsubmit=(e)=>{const cards=(pasting()?parse($('pasteText').value):rowsNow()).slice(0,300).map(([front,back])=>({front,back}));if(!cards.length){e.preventDefault();alert('add at least one card with both a term and a definition.');return}$('cardsJson').value=JSON.stringify(cards)};
-$('title').value=SET?SET.title:'';(SET&&SET.cards.length?SET.cards:[{},{},{}]).forEach((c)=>row(c.front,c.back));
+$('editor').onsubmit=(e)=>{const cards=(pasting()?parse($('pasteText').value):rowsNow()).slice(0,300);if(!cards.length){e.preventDefault();alert('add at least one card with both a term and a definition.');return}$('cardsJson').value=JSON.stringify(cards)};
+$('title').value=SET?SET.title:'';fill(SET&&SET.cards.length?SET.cards:[{},{},{}]);
 const Q=new URLSearchParams(location.search);if(Q.get('paste'))mode('paste');else if(Q.get('upload'))mode('up');(SET?list.querySelector('textarea'):$('title')).focus();
 </script>
 </body></html>`;

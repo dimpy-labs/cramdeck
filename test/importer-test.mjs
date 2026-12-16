@@ -111,3 +111,39 @@ test('a web page full of unclosed brackets does not freeze the reader', async ()
   await im.read(file('x.html', '<'.repeat(200000)));
   assert.ok(Date.now() - at < 3000);
 });
+
+test('chapters: powerpoint sections and section slides, numbered titles, top headings, spreadsheet tabs', async () => {
+  const sp = (ph, ...lines) => `<p:sp><p:nvSpPr><p:nvPr>${ph ? `<p:ph type="${ph}"/>` : '<p:ph idx="1"/>'}</p:nvPr></p:nvSpPr><p:txBody>${lines.map((l) => `<a:p><a:r><a:t>${l}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`;
+  const slide = (title, ...lines) => `<p:sld><p:cSld><p:spTree>${sp('title', title)}${lines.length ? sp('', ...lines) : ''}</p:spTree></p:cSld></p:sld>`;
+  const deck = (extra) => ({
+    'ppt/presentation.xml': `<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId1"/><p:sldId id="257" r:id="rId2"/></p:sldIdLst>${extra}</p:presentation>`,
+    'ppt/_rels/presentation.xml.rels': '<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/><Relationship Id="rId2" Target="slides/slide2.xml"/></Relationships>',
+  });
+  const section = (name, id) => `<p14:section name="${name}" id="{x}"><p14:sldIdLst><p14:sldId id="${id}"/></p14:sldIdLst></p14:section>`;
+  const chapters = async (parts, name = 'a.pptx') => (await im.read(file(name, zip(parts)))).cards.map((c) => [c.chapter, c.front]);
+
+  assert.deepEqual(await chapters({ ...deck(`<p14:sectionLst>${section('Cells', 256)}${section('Genes', 257)}</p14:sectionLst>`),
+    'ppt/slides/slide1.xml': slide('Organelle', 'Makes ATP'), 'ppt/slides/slide2.xml': slide('Allele', 'A version of a gene') }), [['Cells', 'Organelle'], ['Genes', 'Allele']]);
+
+  const head = { 'ppt/slideLayouts/slideLayout1.xml': '<p:sldLayout type="secHead"/>', 'ppt/slideLayouts/slideLayout2.xml': '<p:sldLayout type="obj"/>' };
+  const uses = (n) => `<Relationships><Relationship Id="rId1" Type="x/slideLayout" Target="../slideLayouts/slideLayout${n}.xml"/></Relationships>`;
+  const d = await im.read(file('b.pptx', zip({ ...deck(''), ...head, 'ppt/slides/slide1.xml': slide('The cell'), 'ppt/slides/_rels/slide1.xml.rels': uses(1),
+    'ppt/slides/slide2.xml': slide('Terms', 'Nucleus: holds DNA', 'Ribosome: builds protein'), 'ppt/slides/_rels/slide2.xml.rels': uses(2) })));
+  // One chapter for every card is no chapters at all, and the section slide is not listed as a missed line.
+  assert.deepEqual(d.cards.map((c) => c.chapter), [undefined, undefined]);
+  assert.deepEqual(d.left, []);
+
+  const n = im.toCards([{ kind: 'slide', title: 'Chapter 1', lines: ['Cells'] }, { kind: 'slide', title: 'Organelle', lines: ['Nucleus: holds DNA'] },
+    { kind: 'slide', title: 'Chapter 2: Genetics', lines: [] }, { kind: 'slide', title: 'Chapter 2 (cont.)', lines: ['DNA: the code'] }]);
+  assert.deepEqual(n.cards.map((c) => [c.chapter, c.front]), [['Chapter 1: Cells', 'Nucleus'], ['Chapter 2: Genetics', 'DNA']]);
+  assert.deepEqual(n.left, []);
+
+  const m = await im.read(file('n.md', '# Cells\nNucleus: holds DNA\nRibosome: builds protein\n# Genetics\nGene: unit of heredity\nAllele: a version of a gene\n'));
+  assert.deepEqual(m.cards.map((c) => [c.chapter, c.front]), [['Cells', 'Nucleus'], ['Cells', 'Ribosome'], ['Genetics', 'Gene'], ['Genetics', 'Allele']]);
+  assert.deepEqual(m.left, []);
+
+  const row = (a, b) => `<worksheet><sheetData><row r="1"><c t="inlineStr"><is><t>${a}</t></is></c><c t="inlineStr"><is><t>${b}</t></is></c></row></sheetData></worksheet>`;
+  assert.deepEqual(await chapters({ 'xl/workbook.xml': '<workbook><sheets><sheet name="Unit A" sheetId="1" r:id="rId1"/><sheet name="Unit B" sheetId="2" r:id="rId2"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': row('casa', 'house'), 'xl/worksheets/sheet2.xml': row('perro', 'dog') }, 'v.xlsx'), [['Unit A', 'casa'], ['Unit B', 'perro']]);
+});

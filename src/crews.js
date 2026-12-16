@@ -3,6 +3,7 @@
 // picture, add their own sets for the crew to study or save, and share one exam date that saved copies pace to. No
 // weekly board (Ethan, 2026-11-24: "get rid of this"), no chat. 50 members a crew, 20 crews a person, 60 decks a crew.
 import { SWEAR } from './profanity.js';
+import { copyCard } from './cards.js';
 
 export const MAX_MEMBERS = 50;
 export const MAX_CREWS = 20;
@@ -61,7 +62,7 @@ export async function joinCrew(db, me, code) {
 
 // One of the member's own sets, copied in as it is now (they can add it again to update it).
 export async function addDeck(db, crew, uid, setId, set) {
-  const cards = (set?.cards || []).map((c) => ({ front: c.front, back: c.back }));
+  const cards = (set?.cards || []).map(copyCard);
   if (!cards.length || !(await isMember(db, crew, uid))) return { why: 'set' };
   const title = clean(set.title, 80) || 'Flashcards';
   const old = await db.prepare('SELECT id FROM crew_decks WHERE crew = ? AND owner = ? AND set_id = ?').bind(crew, uid, setId).first();
