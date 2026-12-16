@@ -39,14 +39,14 @@ const CSS = `.legal{line-height:1.55;color:var(--ink2);font-size:1rem}.legal h2{
 .side{display:none}
 @media (min-width:1100px){.w-read{--w:58rem}.lg{display:grid;grid-template-columns:minmax(0,44rem) 12rem;gap:2.5rem;align-items:start}.side{display:block;position:sticky;top:1.5rem}.side b{display:block;font-size:.8125rem;color:var(--ink);margin:0 0 .5rem;font-weight:650}.tocd{display:none}}`;
 
-export function legalHtml(which, signed, prof = null) {
+export function legalHtml(which, signed, prof = null, origin = '') {
   const md = which === 'terms' ? TERMS : PRIVACY;
   const [, title, rest] = /^# (.*)\n+([\s\S]*)$/.exec(md);
   const [first, ...body] = rest.split(/\n{2,}/);
   const heads = [];
   const html = mdHtml(body.join('\n\n')).replace(/<h2>(.*?)<\/h2>/g, (m, t) => { heads.push(t); return `<h2 id="s${heads.length}">${t}</h2>`; });
   const toc = `<ol>${heads.map((t, n) => `<li><a href="#s${n + 1}">${t.replace(/^\d+\.\s*/, '').toLowerCase()}</a></li>`).join('')}</ol>`;
-  return page({ title: title.toLowerCase(), signed, me: prof, active: '', tabbed: false, w: 'w-read', h1: esc(title.replace(/^Cramdeck /, '').toLowerCase()), sub: inline(first), css: CSS, body: `
+  return page({ title: title.toLowerCase(), index: origin && `${origin}/${which}`, signed, me: prof, active: '', tabbed: false, w: 'w-read', h1: esc(title.replace(/^Cramdeck /, '').toLowerCase()), sub: inline(first), css: CSS, body: `
 <div class="lg"><div><details class="tocd toc"><summary>contents</summary>${toc}</details><div class="legal">
 ${html}
 </div></div><aside class="side toc" aria-label="contents"><b>contents</b>${toc}</aside></div>` });

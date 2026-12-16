@@ -16,8 +16,10 @@ const NY = 'America/New_York';
 async function makeSet(w, u, jar, title = 'Bio', text = 'atp - energy\ndna - genes') {
   await w.post('/study', { u, act: 'cards_new', v: '', title, text });
   const html = await (await w.req('/study', { headers: { cookie: jar } })).text();
-  const href = html.match(/<article class="set"[^]*?<a class="tt" href="(https:\/\/cramdeck\.example\/cards\/[^"?]+)"/)[1];
-  return { path: `${new URL(href).pathname}/progress`, id: new URL(href).pathname.split('.')[1] };
+  const href = html.match(/<article class="set"[^]*?<a class="tt" href="(https:\/\/cramdeck\.example\/set\/[0-9a-f]{8})"/)[1];
+  // The page at the short address says where its progress goes (the long address).
+  const api = (await (await w.req(new URL(href).pathname, { headers: { cookie: jar } })).text()).match(/"api":"(\/cards\/[^"]+)"/)[1];
+  return { path: `${api}/progress`, id: api.split('.')[1] };
 }
 const merge = (w, u, body, origin = 'https://cramdeck.example') => w.req('/merge', { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ u, ...body }) });
 const core = (c) => ({ s: c.s, d: c.d, last: c.last, ivl: c.ivl, due: c.due });
@@ -142,7 +144,7 @@ test('T7: log out or another account wipes the browser; a page knows only the ac
   const u2 = new URL((await w.fromDimpy('link', { uid: A, name: 'Rae' })).url).searchParams.get('u'), jar2 = `__Host-o=${u2}`;
   const id = (await (await w.req('/study', { headers: { cookie: jar2 } })).text()).match(/data-more="([0-9a-f]{24})"/)[1];
   await w.post('/study', { u: u2, act: 'share', v: `cards:${id}`, days: '7' });
-  const share = (await (await w.req('/me', { headers: { cookie: jar2 } })).text()).match(/\/cards\/a{32}\.[0-9a-f]{24}\.[0-9a-f]{8}\.\d+\.[0-9a-f]{32}/)[0];
+  const share = (await (await w.req('/me', { headers: { cookie: jar2 } })).text()).match(/\/s\/[a-z0-9]{10}/)[0];
   const page = await (await w.req(share, { headers: { cookie: g.jar } })).text();
   assert.match(page, new RegExp(`"who":"${g.uid}"`));
   assert.match(page, /"save":true/);
@@ -265,10 +267,10 @@ test('T11: a share-link viewer gets their own copy; nothing reaches the owner', 
   const x = await makeSet(w, u, jar, 'Shared');
   await json(w, x.path, { o: u, prog: { 0: graded(null, 3, Date.now() - 36e5) } });
   await w.post('/study', { u, act: 'share', v: `cards:${x.id}`, days: '7' });
-  const share = (await (await w.req('/me', { headers: { cookie: jar } })).text()).match(/\/cards\/a{32}\.[0-9a-f]{24}\.[0-9a-f]{8}\.\d+\.[0-9a-f]{32}/)[0];
+  const share = (await (await w.req('/me', { headers: { cookie: jar } })).text()).match(/\/s\/[a-z0-9]{10}/)[0];
   const [before, line] = [await w.state(A, `prog:${x.id}`), await w.fromDimpy('line', { uid: A })];
   const vp = { 0: graded(null, 1, Date.now() - 1000), 1: graded(null, 4, Date.now() - 1000) };
-  assert.equal((await json(w, `${share}/progress`, { o: g.u, prog: vp })).status, 403);
+  assert.equal((await json(w, `${share}/progress`, { o: g.u, prog: vp })).status, 404); // a short link takes no progress
   const r = await (await merge(w, g.u, { src: x.id, title: 'Shared', cards: CARDS, prog: vp })).json();
   assert.equal(r.ok, true);
   assert.notEqual(r.id, x.id);
@@ -283,7 +285,7 @@ test('T14: a share link is never added by itself; a signed-in viewer saves it wi
   const u = new URL((await w.fromDimpy('link', { uid: A, name: 'Rae' })).url).searchParams.get('u'), jar = `__Host-o=${u}`;
   const x = await makeSet(w, u, jar, 'Shared', 'atp - energy\ndna - genes\nrna - copies');
   await w.post('/study', { u, act: 'share', v: `cards:${x.id}`, days: '7' });
-  const share = (await (await w.req('/me', { headers: { cookie: jar } })).text()).match(/\/cards\/a{32}\.[0-9a-f]{24}\.[0-9a-f]{8}\.\d+\.[0-9a-f]{32}/)[0];
+  const share = (await (await w.req('/me', { headers: { cookie: jar } })).text()).match(/\/s\/[a-z0-9]{10}/)[0];
   // Logged out: no button, and no guest copy for the next sign-in to pick up.
   const out = await (await w.req(share)).text();
   assert.doesNotMatch(out, /id="saveBtn"/);

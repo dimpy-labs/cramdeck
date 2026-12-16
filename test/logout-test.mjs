@@ -17,7 +17,7 @@ async function setup() {
   const made = await w.fromDimpy('cards', { uid: A, title: 'Bio', cards: [{ front: 'atp', back: 'energy' }], name: 'Rae' });
   const u = await linkOf(w);
   await w.post('/study', { u, act: 'share', v: `cards:${made.id}`, days: '7' });
-  const share = (await (await w.req('/me', { headers: { cookie: jarOf(u) } })).text()).match(/data-copy="https:\/\/cramdeck\.example(\/cards\/[^"]+)"/)[1];
+  const share = (await (await w.req('/me', { headers: { cookie: jarOf(u) } })).text()).match(/data-copy="https:\/\/cramdeck\.example(\/s\/[a-z0-9]{10})"/)[1];
   return { w, made, u, jar: jarOf(u), share, set: new URL(made.url).pathname };
 }
 
@@ -148,7 +148,7 @@ test('set links and the manifest carry no token', async () => {
     assert.doesNotMatch(await r.text(), TOKEN, p);
   }
   const home = await (await w.req('/study', { headers: { cookie: jar } })).text();
-  assert.match(home, /<a class="b1 sm" href="https:\/\/cramdeck\.example\/cards\/[^"?]+\?m=last">study<\/a>/);
+  assert.match(home, /<a class="b1 sm" href="https:\/\/cramdeck\.example\/set\/[0-9a-f]{8}\?m=last">study<\/a>/);
   assert.match(home, /<link rel="manifest" href="\/study\.webmanifest">/);
   const m = await w.req('/study.webmanifest');
   assert.equal(m.status, 200);

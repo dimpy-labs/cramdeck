@@ -24,3 +24,8 @@ CREATE INDEX IF NOT EXISTS crew_members_uid ON crew_members (uid);
 CREATE TABLE IF NOT EXISTS crew_decks (id TEXT PRIMARY KEY, crew TEXT NOT NULL, owner TEXT NOT NULL, set_id TEXT NOT NULL,
   title TEXT NOT NULL, cards TEXT NOT NULL, n INTEGER NOT NULL, at INTEGER NOT NULL, UNIQUE (crew, owner, set_id));
 CREATE INDEX IF NOT EXISTS crew_decks_owner ON crew_decks (owner);
+-- Short share links (cramdeck.fyi/s/<code>): which account's set a code opens, and until when. A row goes when sharing
+-- stops, the link expires, or the set or account is deleted (src/cards.js).
+CREATE TABLE IF NOT EXISTS share_links (code TEXT PRIMARY KEY, owner TEXT NOT NULL, set_id TEXT NOT NULL, sh TEXT NOT NULL,
+  until INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS share_links_owner ON share_links (owner);

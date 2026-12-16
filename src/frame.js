@@ -56,9 +56,10 @@ export const FRAME_CSS = `.skip{position:absolute;left:-99rem;top:.6rem;z-index:
 .mechip{display:inline-flex;align-items:center;gap:.45rem;min-height:2.75rem;padding:0 .85rem 0 .35rem;border-radius:99px;background:rgba(255,255,255,.5);color:#161616;font-weight:650;font-size:.875rem;text-decoration:none}
 .mechip .pfp{width:2rem;height:2rem;background:#FBF9F4;color:#161616}.mechip.anon{padding-left:.75rem}.mechip svg{width:1.3rem;height:1.3rem}.mechip[aria-current]{background:#FBF9F4}
 .top .backl{display:block;width:fit-content;margin-top:.5rem;margin-left:max(0px,calc((100% - var(--w)) / 2));color:#161616;font-weight:650;font-size:.875rem;text-decoration:none;padding:.35rem 0}
-.top h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:2rem;line-height:1.05;letter-spacing:-.03em;margin-top:.7rem;text-align:left;color:#161616;overflow-wrap:anywhere}
+.top h1{text-wrap:balance;font-family:Fraunces,Georgia,serif;font-weight:600;font-size:2rem;line-height:1.05;letter-spacing:-.03em;margin-top:.7rem;text-align:left;color:#161616;overflow-wrap:anywhere}
 .top .sub{margin-top:.4rem;color:#3a3936;opacity:1;font-size:1rem;line-height:1.4;text-align:left}
-@media (min-width:760px){.dest{display:flex}.newset{display:inline-flex}.top{padding:max(.9rem,env(safe-area-inset-top)) 1.5rem 3.2rem}.top h1{font-size:2.6rem;margin-top:1rem}}
+@media (max-width:420px){.tbar{column-gap:.9rem}.dest.out a,.dest.out a:hover,.dest.out a[aria-current],.newset.out{padding:0 .8rem}}
+@media (min-width:760px){.tbar{column-gap:2.25rem}.dest{display:flex;gap:.6rem}.newset{display:inline-flex}.top{padding:max(.9rem,env(safe-area-inset-top)) 1.5rem 3.2rem}.top h1{font-size:2.6rem;margin-top:1rem}}
 @media (max-width:999px){.tbar .brand small{display:none}}
 .sheet{display:flex;flex-direction:column;border-radius:2rem 2rem 0 0}.sheet>.in{width:100%;max-width:var(--w)}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(4,1fr);background:var(--paper);border-top:1.5px solid var(--line2);padding:0 0 env(safe-area-inset-bottom)}

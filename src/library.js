@@ -76,6 +76,8 @@ export async function search(db, q, { s = '', sort = 'saved', limit = 30 } = {})
   return r.results || [];
 }
 // The most common subjects, with how many decks each has, for the filter chips.
+// The decks that are up, for the sitemap (src/index.js).
+export const listed = async (db) => (await db.prepare('SELECT id FROM library WHERE hidden = 0 ORDER BY at DESC LIMIT 5000').all()).results.map((r) => r.id);
 export async function subjects(db) {
   const r = await db.prepare("SELECT lower(subject) AS s, count(*) AS n FROM library WHERE hidden = 0 AND subject != '' GROUP BY lower(subject) ORDER BY n DESC, s LIMIT 12").all();
   return r.results || [];

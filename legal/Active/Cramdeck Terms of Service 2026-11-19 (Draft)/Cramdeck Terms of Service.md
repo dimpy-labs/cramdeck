@@ -11,7 +11,7 @@ business as Dimpy Labs ("we" or "us"). By using Cramdeck you agree to these term
 ## 2. What Cramdeck is
 
 Study sets with flashcards, learn, match, practice tests, spaced review and an exam readiness estimate. Cramdeck is free.
-You log in with your Dimpy account, through Clerk (email, Google, Apple or phone), or with your Google account. With Dimpy, Dimpy's own terms (meetdimpy.us/terms) apply to
+You log in with your Dimpy account, through Clerk (email or Google), or with your Google account. With Dimpy, Dimpy's own terms (meetdimpy.us/terms) apply to
 Dimpy, including anything you ask Dimpy to make for Cramdeck and any plan you pay for there.
 
 ## 3. Readiness is an estimate
@@ -39,8 +39,11 @@ study the set, so share only what you are fine with them seeing. If they are sig
 account as a copy, and that copy stays theirs after the link ends. Only put in a set content you made or have the right
 to use.
 
+**Connected AI apps.** If you connect an app such as Claude or ChatGPT, you let it read your sets and add to them for
+you. What it adds is part of your sets, and the same rules apply to it. Cards an AI writes can be wrong, so check them.
+
 **Publishing to the community.** When you publish a set, you let us show it, with your display name and picture, to
-anyone in the Cramdeck community, and you let other students study it and save their own copies, which stay theirs even
+anyone on the web, including through search engines, and you let other students study it and save their own copies, which stay theirs even
 after you unpublish. Publish only cards you wrote or have the right to share: do not publish material copied from a
 textbook, a paid course or another app. We may hide or remove a published deck or profile, and a deck that several
 students report is hidden until we look at it. If you believe a deck copies your work, email meetdimpy@outlook.com with the
@@ -59,8 +62,8 @@ apply.
 
 ## 7. Ending
 
-You can stop using Cramdeck any time, delete any set on your study page, or delete everything: with a Google account,
-"delete my account" on your study page; with a Dimpy account, by deleting your Dimpy account. Sections 3, 8, 9 and 10 still apply after you stop.
+You can stop using Cramdeck any time, delete any set on your study page, or delete everything: with a Clerk or Google
+account, "delete my account" on your study page; with a Dimpy account, by deleting your Dimpy account. Sections 3, 8, 9 and 10 still apply after you stop.
 
 ## 8. Disclaimer
 

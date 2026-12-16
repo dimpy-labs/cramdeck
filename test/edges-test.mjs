@@ -154,7 +154,11 @@ test('a share link opens for anyone without signing them in or showing the owner
   const u = await linkOf(w, A);
   await w.post('/study', { u, act: 'share', v: `cards:${made.id}`, days: '30' });
   const html = await (await w.req('/me', { headers: { cookie: `__Host-o=${u}` } })).text();
-  const path = html.match(/data-copy="https:\/\/cramdeck\.example(\/cards\/[^"]+)"/)[1];
+  assert.match(html, /data-copy="https:\/\/cramdeck\.example\/s\/[a-z0-9]{10}"/);
+  // A link shared before the short ones: still good.
+  const { shareLink } = await import('../src/cards.js');
+  const rec = JSON.parse(await w.state(A, 'shares'))[0];
+  const path = new URL(await shareLink(w.env, A, made.id, rec.sh, rec.until)).pathname;
   const r = await w.req(path);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('set-cookie'), null);
@@ -193,7 +197,7 @@ test('a set\'s own link: another account\'s cookie is refused; the owner\'s link
   assert.match(own.headers.get('set-cookie'), new RegExp(`^__Host-o=${A}\\.`));
   const page = await w.req(url.pathname, { headers: { cookie: own.headers.get('set-cookie').split(';')[0] } });
   assert.equal(page.status, 200);
-  assert.match(await page.text(), new RegExp(`name="back" value="${url.pathname}"`));
+  assert.match(await page.text(), new RegExp(`name="back" value="/set/${url.pathname.split('.')[1].slice(0, 8)}"`));
 });
 
 test('google sign-in fails closed: a denial, an old or missing state, no code, Google down, the wrong issuer or an old token', async () => {

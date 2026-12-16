@@ -32,6 +32,20 @@ export async function readShareLink(env, token, now = Date.now()) {
   const until = Number(m[4]);
   return until && until < now ? null : { uid: m[1], id: m[2], sh: m[3], until };
 }
+// The short addresses (Ethan, 2026-12-15, of a long set link: "why does this have such a ... long thing", "also wit da
+// share llink as well"). The owner's own set: /set/<first 8 of its id>, which opens only with their sign-in. A share
+// link: /s/<10 letters and digits>, looked up in the shared index; the record in `shares` still decides whether it
+// works. The long links made before keep working.
+export const setLink = (env, id) => `${env.PUBLIC_URL}/set/${id.slice(0, 8)}`;
+const CODE_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
+const shortCode = () => [...crypto.getRandomValues(new Uint8Array(10))].map((b) => CODE_ABC[b % CODE_ABC.length]).join('');
+export async function readShortLink(db, code, now = Date.now()) {
+  const r = db ? await db.prepare('SELECT owner, set_id, sh, until FROM share_links WHERE code = ?').bind(code).first() : null;
+  return r && !(r.until && r.until < now) ? { uid: r.owner, id: r.set_id, sh: r.sh, until: r.until } : null;
+}
+async function forgetShort(env, shares) {
+  for (const s of shares) if (s.code) await env.INDEX?.prepare('DELETE FROM share_links WHERE code = ?').bind(s.code).run();
+}
 // The live ones only (expired ones are dropped on read).
 export async function listShares(env, now = Date.now()) {
   try { const l = JSON.parse((await getState(env, 'shares')) || '[]'); return Array.isArray(l) ? l.filter((s) => !s.until || s.until > now) : []; } catch { return []; }
@@ -40,10 +54,25 @@ export async function addShare(env, id, days, now = Date.now()) {
   if (!(await getPage(env, 'cards', id))) return null;
   const d = SHARE_DAYS.includes(Number(days)) ? Number(days) : 7;
   const s = { sh: [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join(''), id, until: d ? now + d * 86400000 : 0, at: now };
-  await setState(env, 'shares', JSON.stringify([s, ...(await listShares(env, now))].slice(0, 50)));
+  // No index, or it failed: the share still works through its long link.
+  if (env.INDEX) {
+    try {
+      const code = shortCode();
+      await env.INDEX.prepare('DELETE FROM share_links WHERE until != 0 AND until < ?').bind(now).run();
+      await env.INDEX.prepare('INSERT INTO share_links (code, owner, set_id, sh, until) VALUES (?, ?, ?, ?, ?)').bind(code, env.USER_ID, id, s.sh, s.until).run();
+      s.code = code;
+    } catch { console.error('short link failed'); }
+  }
+  const all = [s, ...(await listShares(env, now))];
+  await forgetShort(env, all.slice(50));
+  await setState(env, 'shares', JSON.stringify(all.slice(0, 50)));
   return s;
 }
-export const dropShare = async (env, pick) => setState(env, 'shares', JSON.stringify((await listShares(env)).filter((s) => !pick(s))));
+export async function dropShare(env, pick) {
+  const all = await listShares(env);
+  await forgetShort(env, all.filter(pick));
+  await setState(env, 'shares', JSON.stringify(all.filter((s) => !pick(s))));
+}
 
 // Kept per kind: `<kind>:<id>` holds the thing, `<kind>s` the list (newest first, 40 at most; older ones are dropped
 // with their links).
@@ -163,7 +192,7 @@ const visPanel = (raw) => {
   return `<div class="visp" id="visPanel" hidden>${p
     ? `<b>${p.hidden ? 'hidden after reports' : 'public in the cramdeck community'}</b><p>${p.hidden ? "three students reported it, so it's hidden until we look at it." : [p.subject && `listed under ${esc(p.subject.toLowerCase())}`, p.saves ? `saved ${p.saves}×` : 'any student can find it, study it and save a copy'].filter(Boolean).join(' · ')}</p>
 ${p.hidden ? '' : `<div class="vrow"><a class="b1 sm" href="/community/${esc(p.id)}">view in community</a>${f('unpublish', '<button class="b2 sm">make private</button>')}</div>`}`
-    : `<b>only you can see this set</b>
+    : `<b>only you can see this set</b><p>publishing lets anyone find it, on google too, with your name and picture.</p>
 ${f('publish', '<div class="vrow"><input type="text" name="subject" maxlength="40" placeholder="class or subject, like bio 101" aria-label="class or subject"><button class="b1 sm">publish</button></div>')}`}</div>`;
 };
 export const cardsHtml = (raw, nonce) => { const { deck, math } = withMath(raw); const nav = raw.own ? { signed: true, back: { href: '/study', label: 'your sets' } } : raw.nav || { signed: false }; return `<!doctype html>
@@ -339,7 +368,7 @@ ${raw.own ? `<dialog class="dlg" id="shareDlg" aria-labelledby="shareH"><button 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div><div class="vh" id="sr" aria-live="polite"></div>
 <script nonce="${nonce}">
 ${FRAME_JS}
-const MASCOT_SVG=${data(MASCOT)},D=${data(deck)},K='dimpy-cards-'+location.pathname.split('/').pop().split('.')[1],DAY=864e5,N=D.cards.length,TAB=String.fromCharCode(9),NL=String.fromCharCode(10),ROUND=7;holdFor(D.who||'');
+const MASCOT_SVG=${data(MASCOT)},D=${data(deck)},K='dimpy-cards-'+(D.sid||location.pathname.split('/').pop().split('.')[1]),DAY=864e5,N=D.cards.length,TAB=String.fromCharCode(9),NL=String.fromCharCode(10),ROUND=7;holdFor(D.who||'');
 let S=JSON.parse(localStorage.getItem(K)||'{}'),order=D.cards.map((_,i)=>i),q=[],i=0,all=false,mode='flip',onlyStar=false,shuffled=false,known=0,missed=[],busy=false,termFirst=true,brw=false;
 // After the owner edits the set, this device's progress follows each card's term to its new place (the server does the same).
 try{const F=D.cards.map((c)=>c.front),F0=JSON.parse(localStorage.getItem(K+'-f')||'null');if(F0&&F0.join(NL)!==F.join(NL)){const free=new Map(),T={};F0.forEach((f,k)=>free.set(f,(free.get(f)||[]).concat(k)));F.forEach((f,k)=>{const o=(free.get(f)||[]).shift();if(o!=null&&S[o])T[k]=S[o]});S=T;localStorage.setItem(K,JSON.stringify(S))}localStorage.setItem(K+'-f',JSON.stringify(F))}catch(e){}
@@ -356,7 +385,7 @@ const M0=new URLSearchParams(location.search).get('m');
 const O=${data(raw.own ? raw.own.u : '')};try{localStorage.removeItem(K+'-o')}catch(e){}
 let syncT=0,examSend,planSend,modeSend,resetSend,ver=0,fails=0;function push(){if(!O)return;clearTimeout(syncT);syncT=setTimeout(sync,1200)}
 const retry=()=>{fails++;clearTimeout(syncT);syncT=setTimeout(sync,Math.min(6e4,2e3*2**fails))};
-async function sync(){if(!O)return;const v=ver;try{const r=await fetch(location.pathname+'/progress',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({o:O,prog:S,exam:examSend,plan:planSend,mode:modeSend,reset:resetSend,rv:rvSend})});
+async function sync(){if(!O)return;const v=ver;try{const r=await fetch((D.api||location.pathname)+'/progress',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({o:O,prog:S,exam:examSend,plan:planSend,mode:modeSend,reset:resetSend,rv:rvSend})});
 if(!r.ok){if(r.status===403){localStorage.removeItem(K+'-o');syncNote(false)}else retry();netUi();return}const j=await r.json();if(!j||!j.cards)return;fails=0;netUi();if(v!==ver)return push();S=j.cards;localStorage.setItem(K,JSON.stringify(S));
 if(typeof j.rv==='boolean')localStorage.setItem(K+'-rv',j.rv?'1':'0');rvSend=undefined;
 if(j.exam)localStorage.setItem(K+'-exam',j.exam);else if(examSend==='')localStorage.removeItem(K+'-exam');examSend=undefined;if(j.plan)localStorage.setItem(K+'-plan',JSON.stringify(j.plan));if(j.mode)localStorage.setItem(K+'-mode',j.mode);planSend=modeSend=resetSend=undefined;pace();sub();if(!$('ov').hidden)overview();syncNote(true);
@@ -628,7 +657,7 @@ if(rv){if(e.repeat||e.isComposing||e.altKey||cm)return;if(k===' '||k==='enter'){
 if(e.key===' '||e.key==='Enter'){e.preventDefault();flip()}else if(e.key==='ArrowRight')fly(true);else if(e.key==='ArrowLeft')fly(false)};
 $('teachOpen').onclick=()=>{$('teachForm').hidden=false;$('teachText').focus()};
 $('teachForm').onsubmit=async(e)=>{e.preventDefault();const t=$('teachText').value.trim();if(t.length<8)return;$('teachGo').disabled=true;const o=$('teachOut');o.hidden=false;o.className='verdict';o.textContent='checking...';
-try{const r=await fetch(location.pathname+'/teach',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({o:O,n:q[i],text:t})});const j=r.ok?await r.json():null;
+try{const r=await fetch((D.api||location.pathname)+'/teach',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({o:O,n:q[i],text:t})});const j=r.ok?await r.json():null;
 const why={week:'that was your 5th this week on free. basic and high have no limit.',day:'that is the most for today. try again tomorrow.',off:'not available yet.',short:'say a bit more.'};
 if(j&&j.ok){o.className='verdict '+(j.score===2?'good':j.score===1?'part':'bad');o.textContent=(j.score===2?'you got it. ':j.score===1?'partly. ':'not quite. ')+j.feedback}else o.textContent=(j&&why[j.why])||'could not check that right now. try again in a bit.'}catch(err){o.textContent='could not check that right now. try again in a bit.'}$('teachGo').disabled=false};
 $('got').onclick=()=>fly(true);$('again').onclick=()=>fly(false);
@@ -680,7 +709,7 @@ if(j&&j.ok){Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).fo
 b.disabled=false;toast(j&&j.why==='full'?'you have 40 sets, the most an account holds. delete one, then save again.':"couldn't save it. try again.",6000)};
 addEventListener('popstate',(e)=>{const st=Boolean(e.state&&e.state.st);if(st!==!$('st').hidden)view(st,false)});
 pace();build();syncNote(Boolean(O));sync();
-{const m0=M0==='last'?lastMode():UMODE[M0];history.replaceState({st:false},'',location.pathname);if(m0&&(m0!=='match'||N>=3)){if(m0!==mode)setMode(m0);view(true,true)}else view(false,false)}
+{const m0=M0==='last'?lastMode():UMODE[M0];history.replaceState({st:false},'',D.short||location.pathname);if(m0&&(m0!=='match'||N>=3)){if(m0!==mode)setMode(m0);view(true,true)}else view(false,false)}
 window.addEventListener('online',sync);addEventListener('online',netUi);addEventListener('offline',()=>{netUi();if(mode==='flip'&&rv&&!$('st').hidden)say('offline. grades save on this device.')});
 setInterval(()=>{if(!$('st').hidden)rvUi()},6e4);if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script></body></html>`; };

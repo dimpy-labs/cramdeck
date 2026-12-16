@@ -8,10 +8,11 @@
 // key, the 4th part of the study token; ops from Dimpy come only through the CramdeckInternal RPC entrypoint.
 import { cleanEnv, sameText, pageToken } from './crypto.js';
 import { getState, setState } from './state.js';
-import { getPage, listPages, dropPage, pageLink, putPage, parseCards, listShares, addShare, dropShare, shareLink, storeCards, findPage, ownLink } from './cards.js';
+import { getPage, listPages, dropPage, pageLink, putPage, parseCards, listShares, addShare, dropShare, shareLink, storeCards, findPage, ownLink, setLink } from './cards.js';
 import { getProfile, setProfile, publish, unpublish, published, dropLibrary } from './library.js';
 import { syncProgress, mergeGuest, remapProgress, studyLine, studyStats, studyNudge, studyStreak, studyDay, getPrefs, setPrefs, okTz } from './studysync.js';
 import { teachBack } from './teach.js';
+import { listApps, dropApp, newCode, newTokens, useApp } from './apps.js';
 import { dimpy } from './dimpy.js';
 
 const SCHEMA = 'CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);';
@@ -52,6 +53,7 @@ export class Account {
     this.ctx = ctx;
     this.env = cleanEnv(env);
     ctx.blockConcurrencyWhile(async () => { ctx.storage.sql.exec(SCHEMA); });
+    this.queue = Promise.resolve();
   }
 
   async fetch(req) {
@@ -74,10 +76,17 @@ export class Account {
 
   async wipe(env) {
     // Their public decks and crews go first. If that fails the account stays, so deleting it again can finish the job.
-    if (env.USER_ID) { try { await dropLibrary(env, env.USER_ID); } catch { console.error('library cleanup failed'); return false; } }
+    if (env.USER_ID) { try { await dropLibrary(env, env.USER_ID); await env.INDEX?.prepare('DELETE FROM share_links WHERE owner = ?').bind(env.USER_ID).run(); } catch { console.error('library cleanup failed'); return false; } }
     await this.ctx.storage.deleteAll();
     this.ctx.storage.sql.exec(SCHEMA); // an empty table, so this same object still answers (with nothing) after
     return true;
+  }
+
+  // One at a time: a connected app's codes, tokens and sets are read, then written, so two calls at once must not mix.
+  oneAtATime(fn) {
+    const run = this.queue.then(fn);
+    this.queue = run.catch(() => {});
+    return run;
   }
 
   async op(env, body = {}) {
@@ -131,7 +140,11 @@ export class Account {
       if (!body.sh && !(body.key && sameText(String(body.key), await this.key(env)))) return null;
       return getPage(env, 'cards', String(body.id || ''));
     }
+    // A connected AI app (src/mcp.js) proves itself with its own token, not the study key.
+    if (body.op === 'app_token') return this.oneAtATime(() => newTokens(env, body));
+    if (body.op === 'app_use') return this.oneAtATime(() => useApp(env, body));
     if (!body.key || !sameText(String(body.key), await this.key(env))) return null;
+    if (body.op === 'app_code') return this.oneAtATime(() => newCode(env, body));
     // Log out: a new study key, so every study token for this account stops working on every device. Sets, progress,
     // share links and crews are not signed with it and stay. The next sign-in or Dimpy text carries the new key.
     if (body.op === 'logout') { await this.key(env, true); return { ok: true }; }
@@ -146,10 +159,15 @@ export class Account {
     if (body.op === 'study') {
       if (member.name && member.name !== env.NAME) { await setState(env, 'name', String(member.name).slice(0, 40)); env.NAME = String(member.name).slice(0, 40); }
       const stats = Object.fromEntries((await studyStats(env, Date.now(), tz)).map((x) => [x.id, { known: x.known, due: x.due, dueNow: x.dueNow, newN: x.newN, studied: x.studied, exam: x.exam, ready: x.ready, mode: x.mode, next: x.next, nextN: x.nextN }]));
-      const sets = await Promise.all((await listPages(env, 'cards')).map(async (p) => { const d = await getPage(env, 'cards', p.id); return { id: p.id, title: p.title, n: (d?.cards || []).length, url: await pageLink(this.env, env.USER_ID, 'cards', p.id), cards: (d?.cards || []).map((c) => ({ front: c.front, back: c.back })), ...(stats[p.id] || {}) }; }));
+      const sets = await Promise.all((await listPages(env, 'cards')).map(async (p) => { const d = await getPage(env, 'cards', p.id); return { id: p.id, title: p.title, n: (d?.cards || []).length, url: setLink(this.env, p.id), cards: (d?.cards || []).map((c) => ({ front: c.front, back: c.back })), ...(stats[p.id] || {}) }; }));
       const titles = Object.fromEntries(sets.map((p) => [p.id, p.title]));
-      const shares = await Promise.all((await listShares(env)).filter((s) => titles[s.id]).map(async (s) => ({ sh: s.sh, id: s.id, title: titles[s.id], until: s.until, url: await shareLink(this.env, env.USER_ID, s.id, s.sh, s.until) })));
-      return { shares, profile: await getProfile(env), published: await published(env), google: standalone, now: Date.now(), today: studyDay(Date.now(), tz), name: env.NAME || null, paid: Boolean(member.paid), weekLeft: member.weekLeft !== false, streak: await studyStreak(env, tz), prefs: await getPrefs(env), tz, sets };
+      const shares = await Promise.all((await listShares(env)).filter((s) => titles[s.id]).map(async (s) => ({ sh: s.sh, id: s.id, title: titles[s.id], until: s.until, url: s.code ? `${this.env.PUBLIC_URL}/s/${s.code}` : await shareLink(this.env, env.USER_ID, s.id, s.sh, s.until) })));
+      return { apps: await listApps(env), mcp: `${this.env.PUBLIC_URL.replace(/\/$/, '')}/mcp`, shares, profile: await getProfile(env), published: await published(env), google: standalone, now: Date.now(), today: studyDay(Date.now(), tz), name: env.NAME || null, paid: Boolean(member.paid), weekLeft: member.weekLeft !== false, streak: await studyStreak(env, tz), prefs: await getPrefs(env), tz, sets };
+    }
+    // The set behind a short address (/set/<first 8 of its id>).
+    if (body.op === 'setid') {
+      const p = (await listPages(env, 'cards')).find((x) => x.id.startsWith(String(body.short || '-')));
+      return p ? { id: p.id } : null;
     }
     if (body.op === 'progress') {
       const r = await syncProgress(env, String(body.id || ''), body.prog, body.exam, body.plan, body.mode, body.reset, body.rv);
@@ -162,10 +180,11 @@ export class Account {
   async act(env, kind, body) {
     const v = String(body.v || '');
     // A Google or Clerk account deletes itself from its study page (a Dimpy member texts Dimpy "delete my account").
-    if (body.act === 'delete_account') return kind === 'google' || kind === 'clerk' ? { deleted: await this.wipe(env) } : null;
+    if (body.act === 'delete_account') return kind === 'google' || kind === 'clerk' ? { deleted: await this.wipe(env), kind } : null;
     // The community (src/library.js): publish a set with a subject, take it down, or change the name and picture on it.
     if (body.act === 'publish' && /^[0-9a-f]{24}$/.test(v)) return publish(env, v, body.subject);
     if (body.act === 'unpublish' && /^[0-9a-f]{24}$/.test(v)) { await unpublish(env, v); return { ok: true }; }
+    if (body.act === 'disconnect' && /^[0-9a-f]{16}$/.test(v)) await this.oneAtATime(() => dropApp(env, v));
     if (body.act === 'profile') return setProfile(env, { name: body.name, pic: body.pic === 'none' ? '' : body.pic || undefined });
     const del = v.match(/^cards:([0-9a-f]{24})$/);
     if (body.act === 'delete' && del) await dropPage(env, 'cards', del[1]);

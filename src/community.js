@@ -1,5 +1,6 @@
 // The Cramdeck community pages (src/library.js has the data): search the published decks, open one, study it, save a
-// copy, or report it. No script on either page. Pages ask search engines not to list them until Ethan decides otherwise.
+// copy, or report it. No script on either page. The community and its decks are listed by search engines (Ethan,
+// 2026-12-15: "make sure cramdeck is fully being indexed by google").
 // page() is the shared shell for the community, crews and legal pages (the frame in src/frame.js).
 import { PAGE_CSS, CRAM_CSS, MASCOT_CSS, MASCOT } from './cards.js';
 import { esc, pfp, PFP_CSS, FOOT_CSS, foot, FRAME_CSS, band, tabs } from './frame.js';
@@ -7,13 +8,16 @@ import { esc, pfp, PFP_CSS, FOOT_CSS, foot, FRAME_CSS, band, tabs } from './fram
 export const COMMUNITY_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" };
 
+// Pages search engines may list: the community and its decks, /connect, /privacy and /terms.
+export const INDEXED_HEADERS = Object.fromEntries(Object.entries(COMMUNITY_HEADERS).filter(([k]) => k !== 'x-robots-tag'));
+
 export { pfp, PFP_CSS, MASCOT };
 
 // h1 and sub are raw HTML (escape them), back is { href, label }, w is the width class, tabbed false leaves the phone
 // tab bar out (legal pages). The band's "you" chip says "you": these pages do not know the name.
-export const page = ({ title, signed = false, me = null, active = '', back = null, h1 = '', sub = '', body = '', w = 'w-app', css = '', tabbed = signed }) => `<!doctype html>
+export const page = ({ title, signed = false, me = null, active = '', back = null, h1 = '', sub = '', body = '', w = 'w-app', css = '', tabbed = signed, index = '', desc = '' }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>${esc(title)}</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)"><meta name="robots" content="noindex"><link rel="icon" type="image/png" href="/img/study-icon.png">
+<title>${esc(title)}</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)">${index ? `<link rel="canonical" href="${esc(index)}"><meta property="og:title" content="${esc(title)}"><meta property="og:site_name" content="Cramdeck"><meta property="og:url" content="${esc(index)}">` : '<meta name="robots" content="noindex">'}${desc ? `<meta name="description" content="${esc(desc)}"><meta property="og:description" content="${esc(desc)}">` : ''}<link rel="icon" type="image/png" href="/img/study-icon.png">
 <style>${PAGE_CSS}${CRAM_CSS}${MASCOT_CSS}${FRAME_CSS}${FOOT_CSS}${PFP_CSS}${CSS}${css}</style></head><body class="frame ${w}${tabbed ? ' has-tabs' : ''}">
 ${band({ signed, active, me, back, h1, sub })}
 <main id="main" class="sheet"><div class="in">${body}</div>${foot()}</main>${tabbed ? tabs(active) : ''}
@@ -63,14 +67,14 @@ const link = ({ q = '', s = '', sort = 'saved', n = 0 }) => {
   return `/community${t ? `?${t}` : ''}`;
 };
 
-export function communityHtml({ rows = [], q = '', s = '', sort = 'saved', subjects = [], more = false, limit = 30, signed = false, me = null, reported = false }) {
+export function communityHtml({ rows = [], q = '', s = '', sort = 'saved', subjects = [], more = false, limit = 30, signed = false, me = null, reported = false, origin = '' }) {
   const cur = { q, s, sort };
   const chip = (href, label, on, count) => `<a class="chip" href="${esc(href)}"${on ? ' aria-current="true"' : ''}>${label}${count ? `<small>${count}</small>` : ''}</a>`;
   const subs = !s || subjects.some((x) => x.s === s) ? subjects : [{ s, n: 0 }, ...subjects];
   const empty = q || s
     ? `<p class="empty">nothing matches "${esc([q, s].filter(Boolean).join(' · '))}" yet. publish one of yours from your set page, or <a href="${link({})}">see everything</a>.</p>`
     : `<div class="empty-s">${MASCOT}<h3>no decks published yet</h3><p>publish one of yours from your set page and it shows up here.</p><a class="btn dark" href="${signed ? '/study' : '/dimpyonboarding'}">${signed ? 'go to my sets' : 'sign in'}</a></div>`;
-  return page({ title: 'cramdeck community', signed, me, active: 'community', h1: 'community', sub: 'decks other students published. study any, or save a copy.', body: `
+  return page({ title: 'cramdeck community', index: origin && `${origin}/community`, desc: 'Free flashcard decks made by students. Search a class or topic, study any deck, or save a copy.', signed, me, active: 'community', h1: 'community', sub: 'decks other students published. study any, or save a copy.', body: `
 <form class="find" method="get" action="/community" role="search"><div class="frow"><input type="search" name="q" value="${esc(q)}" placeholder="search a class, a topic, a term" aria-label="search decks" maxlength="60"><button>search</button></div>
 <details class="filt"><summary class="chip">filters${(s ? 1 : 0) + (sort === 'new' ? 1 : 0) ? ` <small>${(s ? 1 : 0) + (sort === 'new' ? 1 : 0)}</small>` : ''}</summary><div class="fpanel">
 <label class="fl" for="fs">class or subject</label><select id="fs" name="s"><option value="">all of them</option>${subs.map((x) => `<option value="${esc(x.s)}"${x.s === s ? ' selected' : ''}>${esc(x.s)}${x.n ? ` (${x.n})` : ''}</option>`).join('')}</select>
@@ -81,9 +85,9 @@ ${reported ? '<p class="note">thanks. we got your report and will look at that d
 ${rows.length ? `<div class="decks">${rows.map(card).join('\n')}</div>${more ? `<p class="more"><a class="btn light" href="${esc(link({ ...cur, n: limit + 30 }))}">load more</a></p>` : ''}` : empty}` });
 }
 
-export function deckHtml(d, { signed = false, me = null } = {}) {
+export function deckHtml(d, { signed = false, me = null, origin = '' } = {}) {
   const show = d.cards.slice(0, 25), id = esc(d.id);
-  return page({ title: `${d.title} · cramdeck community`, signed, me, active: 'community', back: { href: '/community', label: 'community' }, h1: esc(d.title), w: 'w-study', body: `
+  return page({ title: `${d.title} flashcards · cramdeck`, index: origin && `${origin}/community/${d.id}`, desc: `${d.n} free flashcards: ${d.cards.slice(0, 4).map((c) => c.front).join(', ')}`.slice(0, 160), signed, me, active: 'community', back: { href: '/community', label: 'community' }, h1: esc(d.title), w: 'w-study', body: `
 <div class="meta">${d.subject ? `<span class="subj">${esc(d.subject)}</span>` : ''}<span>${d.n} cards${d.saves ? ` · saved ${d.saves}×` : ''}</span><div class="by">${pfp(d.author, d.pic)}<span>published by ${esc(d.author)}</span></div></div>
 <div class="btns"><a class="btn dark" href="/community/study.${id}">study it</a>
 ${signed ? `<form method="post" action="/community/${id}/save"><button class="btn light">save to my sets</button></form>` : '<a class="btn light" href="/dimpyonboarding">sign in to save it</a>'}</div>

@@ -87,7 +87,7 @@ test('the study page: owner only; make a set by typing it, edit it, delete it; p
   assert.equal((await post({ act: 'cards_new', v: '', title: 'Bio ch 3', text: 'mitochondria - makes ATP\nribosome - builds proteins' })).status, 303);
   let html = await (await home()).text();
   assert.match(html, /Bio ch 3<\/a><span class="pct">0%<\/span><\/div>[^]*?<div class="meta"><span>0 of 2 known<\/span><span>0 due<\/span><span>2 new<\/span><\/div>\n<div class="sub">not studied yet<\/div>/); // real numbers
-  assert.match(html, /<div class="row"><a class="b1 sm" href="https:\/\/cramdeck\.example\/cards\/a{32}\.[0-9a-f]{24}\.[0-9a-f]{32}\?m=last">study<\/a>/);
+  assert.match(html, /<div class="row"><a class="b1 sm" href="https:\/\/cramdeck\.example\/set\/[0-9a-f]{8}\?m=last">study<\/a>/);
   const id = html.match(/data-more="([0-9a-f]{24})"/)[1];
   await post({ act: 'cards_edit', v: id, title: 'Bio ch 3', text: 'mitochondria - makes ATP' });
   html = await (await home()).text();
@@ -192,10 +192,44 @@ test('the front page, robots and sitemap for Google; signed in, the front page s
   assert.equal(back.headers.get('location'), '/study');
   for (const p of ['/admin/run', '/linq', '/calendar', '/connections', '/playlist/x']) assert.equal((await req(p)).status, 404, p);
   assert.equal(await (await req('/robots.txt')).text(), 'User-agent: *\nAllow: /\nDisallow: /address\n\nSitemap: https://cramdeck.example/sitemap.xml\n');
-  assert.match(await (await req('/sitemap.xml')).text(), /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">\n  <url><loc>https:\/\/cramdeck\.example\/<\/loc><\/url>\n<\/urlset>/);
+  const map = await (await req('/sitemap.xml')).text();
+  for (const path of ['/', '/community', '/connect', '/privacy', '/terms']) assert.ok(map.includes(`<loc>https://cramdeck.example${path}</loc>`), path);
   assert.match(await (await req('/')).text(), /<link rel="canonical" href="https:\/\/cramdeck\.example\/">/);
   const { worker, env } = await world({ PAUSED: '1' });
   assert.equal((await worker.fetch(new Request('https://cramdeck.example/'), env)).status, 503); // the kill switch
+});
+
+test('search engines may list the public pages and published decks, and nothing private', async () => {
+  const { req, env } = await world();
+  const put = env.INDEX.db.prepare('INSERT INTO library (id, owner, set_id, title, subject, n, author, cards, at, hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  put.run('aaaaaaaaaaaa', 'o', 's1', 'Cells', 'bio', 1, 'Rae', JSON.stringify([{ front: 'ribosome', back: 'builds proteins' }]), 1, 0);
+  put.run('bbbbbbbbbbbb', 'o', 's2', 'Hidden', 'bio', 1, 'Rae', '[]', 2, 1);
+  const map = await (await req('/sitemap.xml')).text();
+  assert.ok(map.includes('/community/aaaaaaaaaaaa'));
+  assert.ok(!map.includes('bbbbbbbbbbbb'));
+  for (const path of ['/community', '/community/aaaaaaaaaaaa', '/connect', '/privacy', '/terms']) {
+    const r = await req(path), html = await r.text();
+    assert.equal(r.status, 200, path);
+    assert.equal(r.headers.get('x-robots-tag'), null, path);
+    assert.doesNotMatch(html, /name="robots" content="noindex/, path);
+    assert.ok(html.includes(`<link rel="canonical" href="https://cramdeck.example${path}">`), path);
+  }
+  for (const path of ['/community/study.aaaaaaaaaaaa', '/signin/clerk', '/address', '/nothing']) {
+    const r = await req(path);
+    assert.ok(r.headers.get('x-robots-tag')?.includes('noindex') || r.status === 404, path);
+  }
+  const how = await (await req('/connect')).text();
+  assert.match(how, /https:\/\/cramdeck\.example\/mcp/);
+  assert.match(how, /meetdimpy@outlook\.com/);
+});
+
+test('every answer asks for https and no type guessing', async () => {
+  const { req } = await world();
+  for (const p of ['/', '/community', '/nothing', '/import.js']) {
+    const r = await req(p);
+    assert.equal(r.headers.get('strict-transport-security'), 'max-age=31536000', p);
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff', p);
+  }
 });
 
 test('the Cramdeck app icon is served as a real PNG at both sizes', async () => {
@@ -208,29 +242,36 @@ test('the Cramdeck app icon is served as a real PNG at both sizes', async () => 
 });
 
 test('sharing a set: a link that lasts the time picked, stops when stopped, and dies with the set; its end date cannot be changed', async () => {
-  const { readShareLink } = await import('../src/cards.js');
+  const { readShareLink, readShortLink, shareLink } = await import('../src/cards.js');
   const { req, post: form, u, env, state, home } = await member(null);
   const post = (fields) => form('/study', { u, ...fields });
   await post({ act: 'cards_new', v: '', title: 'Bio ch 3', text: 'mitochondria - the powerhouse of the cell' });
   const id = JSON.parse(await state(A, 'cardss'))[0].id;
   assert.equal((await post({ act: 'share', v: `cards:${id}`, days: '1' })).status, 303);
   const html = await (await home('/me')).text();
-  const url = html.match(/data-copy="(https:\/\/cramdeck\.example\/cards\/[^"]+)"/)[1];
+  // The link copied is short; the record behind it is what "stop sharing", its end and deleting the set act on.
+  const path = html.match(/data-copy="https:\/\/cramdeck\.example(\/s\/[a-z0-9]{10})"/)[1];
   assert.match(html, /<h2>shared links<\/h2>[^]*?works until/);
-  const tok = url.split('/cards/')[1];
-  const t = await readShareLink(env, tok);
-  assert.ok(t.until > Date.now() && t.until <= Date.now() + 86400000);
-  assert.equal((await req(`/cards/${tok}`)).status, 200);
-  assert.equal(await readShareLink(env, tok, t.until + 1), null); // a day later: gone
-  assert.equal(await readShareLink(env, tok.replace(`.${t.until}.`, '.0.')), null); // "no end date" can't be written in
-  assert.equal((await post({ act: 'unshare', v: t.sh })).status, 303);
-  assert.notEqual((await req(`/cards/${tok}`)).status, 200); // stopped
+  const rows = async () => (await env.INDEX.prepare('SELECT code, until FROM share_links').all()).results;
+  const [row] = await rows();
+  assert.equal(path, `/s/${row.code}`);
+  assert.ok(row.until > Date.now() && row.until <= Date.now() + 86400000);
+  assert.equal((await req(path)).status, 200);
+  assert.equal(await readShortLink(env.INDEX, row.code, row.until + 1), null); // a day later: gone
+  const rec = JSON.parse(await state(A, 'shares'))[0];
+  const long = new URL(await shareLink(env, A, id, rec.sh, rec.until)).pathname.slice(7);
+  assert.equal((await readShareLink(env, long)).id, id);
+  assert.equal(await readShareLink(env, long.replace(`.${rec.until}.`, '.0.')), null); // "no end date" can't be written in
+  assert.equal((await post({ act: 'unshare', v: rec.sh })).status, 303);
+  assert.equal((await req(path)).status, 404); // stopped
+  assert.equal((await rows()).length, 0);
   await post({ act: 'share', v: `cards:${id}`, days: '0' });
-  const tok2 = (await (await home('/me')).text()).match(/data-copy="https:\/\/cramdeck\.example\/cards\/([^"]+)"/)[1];
-  assert.equal((await readShareLink(env, tok2)).until, 0);
-  assert.equal((await req(`/cards/${tok2}`)).status, 200);
+  const path2 = (await (await home('/me')).text()).match(/data-copy="https:\/\/cramdeck\.example(\/s\/[a-z0-9]{10})"/)[1];
+  assert.equal((await rows())[0].until, 0);
+  assert.equal((await req(path2)).status, 200);
   await post({ act: 'delete', v: `cards:${id}` });
-  assert.notEqual((await req(`/cards/${tok2}`)).status, 200); // the set is gone, and so is the link
+  assert.equal((await req(path2)).status, 404); // the set is gone, and so is the link
+  assert.equal((await rows()).length, 0);
 });
 
 test('deleting a member from Dimpy wipes their account: sets, links and study page', async () => {
@@ -239,4 +280,23 @@ test('deleting a member from Dimpy wipes their account: sets, links and study pa
   assert.equal(await state(A, 'kind'), null);
   assert.equal((await req(new URL(made.url).pathname + new URL(made.url).search)).status, 404); // the set is gone
   assert.equal((await req(link.pathname + link.search)).status, 404);
+});
+
+test('a set has a short address that opens only for its owner; the long one still works and shows the short one', async () => {
+  const w = await world();
+  const made = await w.fromDimpy('cards', { uid: A, title: 'Bio', cards: [{ front: 'atp', back: 'energy' }], name: 'Rae' });
+  const u = new URL((await w.fromDimpy('link', { uid: A, name: 'Rae' })).url).searchParams.get('u');
+  const other = new URL((await w.fromDimpy('link', { uid: B, name: 'Sam' })).url).searchParams.get('u');
+  const short = `/set/${made.id.slice(0, 8)}`, mine = { headers: { cookie: `__Host-o=${u}` } };
+  const page = await w.req(`${short}?m=learn`, mine);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, new RegExp(`"sid":"${made.id}"`)); // progress on the device is still kept under the set's own id
+  assert.match(html, new RegExp(`"short":"${short}"`));
+  assert.match(html, /"api":"\/cards\/a{32}\./);
+  assert.match(html, new RegExp(`name="back" value="${short}"`));
+  assert.equal((await w.req(short)).status, 403);
+  assert.equal((await w.req(short, { headers: { cookie: `__Host-o=${other}` } })).status, 404);
+  assert.equal((await w.req('/set/00000000', mine)).status, 404);
+  assert.match(await (await w.req(new URL(made.url).pathname, mine)).text(), new RegExp(`"short":"${short}"`));
 });

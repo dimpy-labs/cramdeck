@@ -67,6 +67,8 @@ export async function verifyClerkToken(env, token, now = Date.now()) {
   if (claims.nbf && Number(claims.nbf) * 1000 > now + 5000) return null;
   const origin = String(env.PUBLIC_URL || '').replace(/\/$/, '');
   if (claims.azp && origin && claims.azp !== origin) return null;
+  // A session that still owes a step (a forced password reset) is not signed in yet.
+  if (claims.sts === 'pending') return null;
 
   let keys = await fetchJwks(domain, false, now);
   let jwk = keys?.find((k) => k.kid === hdr.kid && k.kty === 'RSA');
@@ -92,6 +94,12 @@ export async function clerkCallback(env, token, name, op, now = Date.now()) {
   return d?.u || null;
 }
 
+// Is this Clerk session the login of this Cramdeck account? Asked before a deleted account's login is deleted too.
+export async function clerkIs(env, token, uid, now = Date.now()) {
+  const claims = await verifyClerkToken(env, token, now);
+  return Boolean(claims) && (await userId(env, `clerk:${claims.sub}`)) === uid;
+}
+
 // Strict per-page CSP: this Clerk instance's CDN/API, Cloudflare Turnstile and Clerk's abuse protection hosts.
 export function clerkHeaders(env, nonce) {
   const d = clerkDomain(env.CLERK_PUBLISHABLE_KEY);
@@ -106,7 +114,7 @@ export function clerkHeaders(env, nonce) {
 }
 
 // Dedicated Clerk sign-in page inside Cramdeck's own cream/ink page frame.
-export function clerkSignInHtml(env, nonce) {
+export function clerkSignInHtml(env, nonce, end = null) {
   const pk = String(env.CLERK_PUBLISHABLE_KEY || '').trim();
   const domain = clerkDomain(pk);
   return `<!doctype html>
@@ -125,7 +133,7 @@ ${FOOT_CSS}
 .clk-err{color:var(--bad);font-weight:600;font-size:.9375rem;margin:0}
 .clk-alt{font-size:.875rem;color:var(--muted);text-align:center}.clk-alt a{color:var(--ink);font-weight:600}
 #clerkMount{width:100%;display:flex;justify-content:center}
-</style></head><body class="frame w-read">${band({ signin: false, h1: 'sign in' })}
+</style></head><body class="frame w-read">${band({ signin: false, h1: end ? (end.del ? 'deleting your account' : 'logging out') : 'sign in' })}
 <main id="main" class="sheet"><div class="in"><div class="clk">
 <div id="clerkMount"><p id="clkLoad" style="color:var(--muted)">loading sign-in...</p></div>
 <div id="clkReady" class="clk-card" hidden><h2 id="clkWho">continue to cramdeck</h2><p>your study sets stay synced to this account.</p><div class="clk-acts"><button class="b1 full" id="clkGo" type="button">continue</button><button class="b2 full" id="clkSwitch" type="button">use a different account</button></div></div>
@@ -137,6 +145,7 @@ ${FOOT_CSS}
 (function(){
   const mount=document.getElementById('clerkMount'),ready=document.getElementById('clkReady'),who=document.getElementById('clkWho'),err=document.getElementById('clkErr'),goBtn=document.getElementById('clkGo'),swBtn=document.getElementById('clkSwitch');
   let sent=false,accepting=false;
+  const END=${JSON.stringify(end)};
   // Clerk's form sits straight on the page, with no card of its own, in the page's colors and pill buttons.
   const flat={background:'transparent',boxShadow:'none',border:'0'},pill={borderRadius:'99px',minHeight:'2.75rem',boxShadow:'none'};
   const LOOK={variables:{colorPrimary:'var(--btn)',colorPrimaryForeground:'var(--btn-ink)',colorForeground:'var(--ink)',colorMutedForeground:'var(--muted)',colorBackground:'var(--card)',colorInput:'var(--card)',colorInputForeground:'var(--ink)',colorNeutral:'var(--ink)',fontFamily:'Instrument, system-ui, sans-serif'},
@@ -155,6 +164,26 @@ ${FOOT_CSS}
       location.replace(j.to||'/study');
     }catch(e){fail('sign-in did not finish. try again.')}
   }
+  // After "log out" or "delete my account" (src/index.js): Clerk's own session on this browser ends too, or one press
+  // would sign straight back in. A deleted account takes its Clerk login with it, after checking it is the same one.
+  async function end(){
+    mount.innerHTML='';const p=document.createElement('p');p.style.color='var(--muted)';p.textContent=END.del?'removing your sign-in...':'signing out...';mount.append(p);
+    try{
+      if(!window.Clerk.session)return location.replace('/');
+      if(END.del){
+        const token=await window.Clerk.session.getToken();
+        const r=await fetch('/signin/clerk/whose',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({token,uid:END.del})});
+        const j=await r.json();
+        if(j.ok){
+          try{await window.Clerk.user.delete()}catch(e){
+            p.textContent='your sets are deleted. your sign-in is still there: open security below, then delete account.';
+            window.Clerk.openUserProfile();return}
+          return location.replace('/');
+        }
+      }
+      await window.Clerk.signOut();location.replace('/');
+    }catch(e){p.textContent='';fail('could not finish signing out. refresh and try again.')}
+  }
   function showForm(){
     accepting=true;ready.hidden=true;mount.hidden=false;mount.innerHTML='';
     // Google leaves this page and comes back: the mark says a sign-in started here, so it finishes by itself.
@@ -168,7 +197,8 @@ ${FOOT_CSS}
     try{
       await window.Clerk.load({ui:window.__internal_ClerkUICtor?{ClerkUI:window.__internal_ClerkUICtor}:undefined});
       const l=document.getElementById('clkLoad');if(l)l.remove();
-      window.Clerk.addListener((st)=>{if(accepting&&st&&st.session&&!sent)finish()});
+      if(END)return end();
+      window.Clerk.addListener((st)=>{if(accepting&&st&&st.session&&st.session.status!=='pending'&&!sent)finish()});
       if(window.Clerk.isSignedIn&&window.Clerk.session){
         const n=(window.Clerk.user&&window.Clerk.user.firstName)||'';
         who.textContent=n?'continue as '+n.toLowerCase():'continue to cramdeck';

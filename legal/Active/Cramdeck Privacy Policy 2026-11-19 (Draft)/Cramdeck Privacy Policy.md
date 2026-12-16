@@ -9,12 +9,12 @@ covers Cramdeck. Dimpy's own privacy policy (meetdimpy.us/privacy) covers your t
 
 ## 1. Who Cramdeck is for
 
-You use Cramdeck with your Dimpy account, your Clerk sign-in (email, Google, Apple or phone), or your Google account. Either way it is for people 18 or older in the
+You use Cramdeck with your Dimpy account, your Clerk sign-in (email or Google), or your Google account. Either way it is for people 18 or older in the
 United States. Someone you send a share link to can study that one set without an account (section 2).
 
 ## 2. What we collect
 
-**Your account, with Clerk:** if you sign in through Clerk (with email, Google, Apple or phone), Clerk verifies your sign-in and gives your browser a short-lived signed session token. Cramdeck checks that token against Clerk's public signing keys and keeps only your first name, to title your study page, and a one-way code made from your Clerk user ID, to find your account next time; Cramdeck does not keep your email address, phone number, password or Clerk session token. Clerk keeps its own account and sign-in records under Clerk's privacy policy. A Clerk account does not get texts from Dimpy.
+**Your account, with Clerk:** if you sign in through Clerk (with email or Google), Clerk verifies your sign-in and gives your browser a short-lived signed session token. Cramdeck checks that token against Clerk's public signing keys and keeps only your first name, to title your study page, and a one-way code made from your Clerk user ID, to find your account next time; Cramdeck does not keep your email address, password or Clerk session token. Clerk keeps its own account and sign-in records under Clerk's privacy policy. A Clerk account does not get texts from Dimpy.
 
 **Your account, with Google:** if you use "continue with google", Google tells us your Google account's ID and your
 first name. We ask Google for basic sign-in only, nothing else in your Google account. We keep your first name, to
@@ -31,6 +31,15 @@ Cramdeck account is linked to your Dimpy account by your Dimpy account's id, and
 **Study sets:** each set's title and its cards (a front and a back), and an exam date if you add one. You can keep 40
 sets: making a 41st deletes the oldest. You make sets on your study page, or Dimpy makes one when you ask it in a text
 (Dimpy's privacy policy covers that text and the AI that writes the cards).
+
+**Files you turn into cards:** when you pick a PowerPoint, PDF, Word, Excel, picture or text file, your browser reads it
+on your own device. The file is never sent to us. We store only the cards you save.
+
+**AI apps you connect:** you can connect an app such as Claude or ChatGPT to your account. A Cramdeck page asks you
+first. Once you allow it, the app can list your sets, read their cards, make new sets and add cards to a set. It cannot
+delete anything. We keep the app's name, when you connected it and last used it, and one-way codes of the keys it uses.
+What the app's company does with what it reads is covered by its own privacy policy. You can disconnect it on your
+"you" page at any time.
 
 **Your progress:** for each card, when you last studied it and how you rated it (again, hard, good or easy), the time
 and rating of its last 12 reviews (whether each was graded in review or with the two buttons, and any limit your exam
@@ -61,9 +70,10 @@ when you stop it.
 
 **Cookies and your browser:** after you open your study page or a set from a link Dimpy sent you, Cramdeck keeps your
 study page token in one cookie on cramdeck.fyi for 30 days, so your sets keep opening on that browser. It is not used
-for ads or tracking. "log out" on your "you" page removes it and ends your sign-in on every browser and device: study links Dimpy texted you earlier stop working, and you log in again for a new one. Your sets and progress stay in your account. It also clears the sets, progress and offline pages that browser kept. The same is cleared when a different account signs in on that browser. If you open a crew invite before logging in, a second
+for ads or tracking. "log out" on your "you" page removes it, signs this browser out of Clerk if you use it, and ends your Cramdeck sign-in on every browser and device: study links Dimpy texted you earlier stop working, and you log in again for a new one. Your sets and progress stay in your account. It also clears the sets, progress and offline pages that browser kept. The same is cleared when a different account signs in on that browser. Another browser where you signed in through Clerk can still be signed in to Clerk, which lets whoever uses it back into Cramdeck with one press, so log out there too. If you open a crew invite before logging in, a second
 cookie keeps that invite's code for a day so logging in brings you back to the invite, where you choose whether to
-join; it is removed once you are back there. Your
+join; it is removed once you are back there. If an app asks to connect before you are signed in, a cookie keeps its
+request for 15 minutes so signing in brings you back to the question. Your
 browser also keeps your progress and, if you add
 Cramdeck to your home screen, copies of the pages you opened so they work offline.
 
@@ -83,10 +93,10 @@ covers those texts and how to turn them off). That is for Dimpy accounts only. W
 | Service | What it gets | Why |
 |---|---|---|
 | Cloudflare | Everything Cramdeck stores | It hosts Cramdeck's servers and databases |
-| Clerk | Your sign-in, if you sign in through Clerk | It handles authentication (email, Google, Apple or phone) and issues signed session tokens that Cramdeck verifies. Clerk keeps its own records under its own privacy policy |
+| Clerk | Your sign-in, if you sign in through Clerk | It handles authentication (email or Google) and issues signed session tokens that Cramdeck verifies. Clerk keeps its own records under its own privacy policy |
 | Google | Your sign-in, if you use "continue with google" | It confirms who you are and sends us your Google ID and first name. Google keeps its own records under its own privacy policy |
 | Dimpy (also ours) | With a Dimpy account only: the number you type to log in; your sets' titles, how many cards each has, how many are known and due, when you last studied and any exam date and readiness; your study page link and a set's own link, for its texts; the crew name, deck title and who added it when someone adds a deck to your crew. Cramdeck gets back your first name, time zone and Dimpy plan for your study page. For any account: when a deck you published is reported, its link and how many reports it has, never who reported it | To log you in, remind you what is due, tell you about a new crew deck, make sets when you ask, help you study when you text it, and text us when a deck is reported so we can look at it |
-| jsDelivr | Requests from our server for the files that show math and chemistry (KaTeX), with nothing about you | Showing formulas. Your browser gets these files from us |
+| jsDelivr | Requests from our server for the files that show math and chemistry (KaTeX) and that read your files on your device (pdf.js, Tesseract), with nothing about you | Showing formulas and reading files. Your browser gets these files from us |
 | Your phone carrier and Dimpy's texting provider | The sign-in text and reminder texts | Delivering texts, as Dimpy's privacy policy describes |
 
 We may disclose information if the law requires it, to protect someone's safety, or as part of a sale or merger of the
@@ -94,8 +104,10 @@ business, in which case this policy continues to apply to it.
 
 ## 5. Search engines
 
-Only Cramdeck's front page is meant for search engines. Set pages, your study page and the community pages ask search
-engines not to list them.
+Search engines such as Google may list Cramdeck's front page, the guide to connecting an AI app, this policy, the terms
+and the community pages. That includes each published deck, with its cards and the display name and picture of the
+student who published it. Unpublishing a deck takes its page down; a search engine may take a while to drop it. Your
+study page, your sets, share links and crews ask search engines not to list them.
 
 ## 6. How long we keep it
 
@@ -109,8 +121,11 @@ engines not to list them.
 | A published deck (with your name and picture) | You unpublish it, delete the set or delete your account |
 | Which accounts saved or reported a deck | The deck comes down |
 | Your crew membership and the decks you added to a crew | You leave or are removed, the crew ends, you delete the set (its crew copies go), or you delete your account (crews you made end) |
-| The sign-in cookie | 30 days, or until you log out. Logging out on one browser ends your sign-in on all of them |
+| The sign-in cookie | 30 days, or until you log out. Logging out on one browser ends your Cramdeck sign-in on all of them |
+| The sign-out cookie | 5 minutes, or until your browser has signed out of Clerk |
 | The crew invite cookie | 1 day, or until you log in and are back at the invite |
+| A connected app and its keys | Until you disconnect it or delete your account. Its keys stop working after 90 days without use |
+| The app connection cookie | 15 minutes, or until you are signed in and back at the question |
 | The phone number you type to log in | Not kept |
 | With a Clerk or Google account: your first name and the one-way code from your Clerk or Google ID | Until you delete your account |
 | How many sign-in texts were sent today | Replaced the next day you log in, deleted with your account |
@@ -124,8 +139,11 @@ engines not to list them.
   take decks out or end the crew.
 - **Change your name or picture:** "edit profile" on your study page. Your published decks show the change at once.
 - **Stop a share link:** on your study page, under "shared links". It stops working at once.
+- **Disconnect an AI app:** on your "you" page, under "claude and chatgpt". It loses access at once.
 - **Log out:** on your study page.
-- **Delete everything:** with a Clerk or Google account, "delete my account" at the bottom of your study page. With a Dimpy
+- **Delete everything:** with a Clerk or Google account, "delete my account" at the bottom of your study page. With Clerk it
+  also deletes your sign-in there. If you signed in a while ago, Clerk may first ask you to confirm it in your sign-in
+  settings, which open for you. With a Dimpy
   account, text Dimpy "delete my account". Your sets, progress and share links are deleted with it.
 
 ## 8. Security

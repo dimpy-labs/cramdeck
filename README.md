@@ -14,6 +14,8 @@ Cramdeck is an open-source study app built by [Dimpy Labs](https://cramdeck.fyi)
 - **FSRS-6 spaced repetition and exam readiness:** Set an exam date to see predicted recall on exam day, daily study pacing, rest days, catch-up offers, and automatic **crunch mode** (weakest cards first in the final 3 days).
 - **Math and chemistry:** Built-in KaTeX rendering (`$...$`, `$$...$$`, and `\ce{...}` chemistry notation) served from the Worker with strict escaping.
 - **Import and export:** Import from Anki text exports, Quizlet/Knowt tab lists, or CSV with live paste preview. Export back to Quizlet/Knowt or Anki TSV.
+- **Files to flashcards, no AI:** PowerPoint, PDF, Word, Excel, OpenDocument, web pages, scans and photos become cards in the browser by rules (`src/importer.js`), and every line that did not become a card is listed.
+- **Bring your own AI:** an MCP server at `/mcp` with OAuth (`src/mcp.js`), so Claude or ChatGPT can write sets into your account.
 - **Community library and Crews:** Publish decks with subjects and filters, share read-only links, or create private study **Crews** joined by link or 6-letter code with a shared exam date.
 - **Offline-first and multi-device sync:** Installable PWA with service worker caching, local progress storage, and conflict-safe FSRS review log merging across devices.
 - **Privacy-focused auth:** Supports Clerk (email, Google, Apple, passkeys with RS256 JWKS verification) or direct Google OAuth (`openid profile`), storing only first name and a keyed HMAC of the user ID, never storing email or tokens, with fail-closed sign-out that wipes browser storage and caches.

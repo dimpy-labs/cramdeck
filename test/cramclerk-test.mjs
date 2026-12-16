@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { world, A } from './fakes.mjs';
+import { world, A, CLERK_KEYS, mockClerkSignIn } from './fakes.mjs';
 import { clerkDomain, clearClerkCache } from '../src/cramclerk.js';
 
 const DOMAIN = 'test-app-123.clerk.accounts.dev';
@@ -178,7 +178,7 @@ test('clerk sign-in: RS256 JWKS verify, account lifecycle, Dimpy isolation, and 
 
   // Clerk account can delete itself from /me.
   const del = await w.post('/study', { u, act: 'delete_account', sure: 'yes' });
-  assert.equal(del.headers.get('location'), '/');
+  assert.equal(del.headers.get('location'), '/signin/clerk'); // where Clerk's own login is deleted too
   assert.equal(await w.state(id, 'kind'), null);
   assert.equal(w.env.INDEX.db.prepare('SELECT count(*) AS n FROM library').get().n, 0);
   assert.equal(w.env.INDEX.db.prepare('SELECT count(*) AS n FROM crews').get().n, 0);
@@ -230,4 +230,30 @@ test('clerk sign-in fails closed on bad tokens, wrong origin, oversized body, ra
   const solo = await world({ ...KEYS, DIMPY: undefined });
   assert.doesNotMatch(await (await solo.req('/')).text(), /log in with dimpy/);
   assert.equal((await solo.req('/dimpyonboarding')).headers.get('location'), '/signin/clerk');
+});
+
+test('logging out and deleting go through the Clerk page, which ends Clerk\'s session too', async () => {
+  const w = await world({ ...CLERK_KEYS });
+  const rae = await mockClerkSignIn(w, 'user_rae', 'Rae');
+  const post = (path, body, cookie) => w.req(path, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', cookie }, body: new URLSearchParams(body).toString() });
+  const out = await post('/logout', {}, `__Host-o=${rae.u}`);
+  assert.equal(out.headers.get('location'), '/signin/clerk');
+  assert.match(out.headers.getSetCookie().join(), /__Host-clerk=out;/);
+  const page = await w.req('/signin/clerk', { headers: { cookie: '__Host-clerk=out' } });
+  assert.match(await page.text(), /const END=\{"out":1\};/);
+  assert.match(page.headers.get('set-cookie'), /__Host-clerk=; .*Max-Age=0/);
+  assert.match(await (await w.req('/signin/clerk')).text(), /const END=null;/);
+
+  const again = await mockClerkSignIn(w, 'user_rae', 'Rae');
+  const gone = await post('/study', { u: again.u, act: 'delete_account', sure: 'yes' }, `__Host-o=${again.u}`);
+  assert.equal(gone.headers.get('location'), '/signin/clerk');
+  const uid = gone.headers.getSetCookie().join().match(/__Host-clerk=del\.([0-9a-f]{32});/)[1];
+  assert.equal(uid, again.u.split('.')[0]);
+  const whose = async (token, id) => (await (await w.req('/signin/clerk/whose', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ token, uid: id }) })).json()).ok;
+  assert.equal(await whose('not a token', uid), false);
+});
+
+test('a Clerk session that still owes a step is not signed in', async () => {
+  const w = await world({ ...CLERK_KEYS });
+  await assert.rejects(() => mockClerkSignIn(w, 'user_pat', 'Pat', { sts: 'pending' }), /401/);
 });

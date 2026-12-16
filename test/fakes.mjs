@@ -73,11 +73,11 @@ export const A = 'a'.repeat(32), B = 'b'.repeat(32);
 export const CLERK_DOMAIN = 'smoke.clerk.accounts.dev';
 export const CLERK_KEYS = { CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from(`${CLERK_DOMAIN}$`).toString('base64')}` };
 let clerkPair;
-export async function mockClerkSignIn(w, sub = 'user_smoke', name = 'Gia') {
+export async function mockClerkSignIn(w, sub = 'user_smoke', name = 'Gia', extra = {}) {
   clerkPair ||= await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   const jwk = { ...await crypto.subtle.exportKey('jwk', clerkPair.publicKey), kid: 'smoke' };
   const enc = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
-  const input = `${enc({ alg: 'RS256', kid: 'smoke' })}.${enc({ sub, iss: `https://${CLERK_DOMAIN}`, exp: Math.floor(Date.now() / 1000) + 300 })}`;
+  const input = `${enc({ alg: 'RS256', kid: 'smoke' })}.${enc({ sub, iss: `https://${CLERK_DOMAIN}`, exp: Math.floor(Date.now() / 1000) + 300, ...extra })}`;
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', clerkPair.privateKey, new TextEncoder().encode(input));
   const real = globalThis.fetch;
   globalThis.fetch = async (url, ...args) => String(url) === `https://${CLERK_DOMAIN}/.well-known/jwks.json` ? Response.json({ keys: [jwk] }) : real(url, ...args);

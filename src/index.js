@@ -2,16 +2,20 @@
 // study page, set pages and share links, the community and crews. Each account is its own object (src/account.js).
 // Dimpy calls in through the CramdeckInternal RPC entrypoint (src/worker.js, fromDimpy here); Cramdeck calls Dimpy (src/dimpy.js).
 import { cleanEnv, readPageToken } from './crypto.js';
-import { readPageLink, readShareLink, cardsHtml, pageHeaders } from './cards.js';
+import { readPageLink, readShareLink, readShortLink, pageLink, cardsHtml, pageHeaders } from './cards.js';
 import { studyHomeHtml, meHtml, editorHtml } from './studyhome.js';
 import { landingHtml, dimpyOnboardingHtml, notFoundHtml } from './landing.js';
 import { googleOn, googleStart, googleCallback, clearGs, GS_COOKIE } from './cramgoogle.js';
-import { clerkOn, clerkSignInHtml, clerkHeaders, clerkCallback } from './cramclerk.js';
+import { clerkOn, clerkSignInHtml, clerkHeaders, clerkCallback, clerkIs } from './cramclerk.js';
 import { katexAsset } from './math.js';
-import { search, subjects, getDeck, countSave, report, cleanName, HIDE_AT } from './library.js';
+import { vendorAsset, VENDOR } from './vendor.js';
+import { IMPORTER_JS } from './importer.js';
+import { mcpRoute, MCP_COOKIE, dropReturn } from './mcp.js';
+import { search, subjects, listed, getDeck, countSave, report, cleanName, HIDE_AT } from './library.js';
 import { myCrews, isMember, getCrew, crewByCode, crewPage, makeCrew, joinCrew, addDeck, getDeck as crewDeck, removeDeck, setExam, leave, removeMember, endCrew } from './crews.js';
 import { crewsHtml, crewHtml, crewJoinHtml, crewNewHtml } from './crewshtml.js';
-import { communityHtml, deckHtml, COMMUNITY_HEADERS } from './community.js';
+import { communityHtml, deckHtml, COMMUNITY_HEADERS, INDEXED_HEADERS } from './community.js';
+import { connectHtml } from './connect.js';
 import { ICON_180, ICON_512 } from './cramicon.js';
 import { legalHtml, addressHtml, addressToken, addressOk } from './legal.js';
 import { dimpy } from './dimpy.js';
@@ -65,7 +69,7 @@ export async function fromDimpy(env, name, b) {
 // An address with a token (?u= or ?o=, the sign in confirm) is never kept. A new cache name drops every older cache
 // on activate (P3-L3), so no copy kept by an older worker (which could hold a token address) stays.
 const SW = `const C='dimpy-study-v2';
-const mine=(u)=>u.origin===location.origin&&!u.searchParams.has('u')&&!u.searchParams.has('o')&&(/^\\/study$/.test(u.pathname)||/^\\/cards\\/[^/]+$/.test(u.pathname)||/^\\/(katex|fonts)\\//.test(u.pathname)||/^\\/img\\/study-icon(-512)?\\.png$/.test(u.pathname));
+const mine=(u)=>u.origin===location.origin&&!u.searchParams.has('u')&&!u.searchParams.has('o')&&(/^\\/study$/.test(u.pathname)||/^\\/cards\\/[^/]+$/.test(u.pathname)||/^\\/set\\/[0-9a-f]{8}$/.test(u.pathname)||/^\\/s\\/[a-z0-9]{10}$/.test(u.pathname)||/^\\/(katex|fonts)\\//.test(u.pathname)||/^\\/img\\/study-icon(-512)?\\.png$/.test(u.pathname));
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',(e)=>e.waitUntil(caches.keys().then((k)=>Promise.all(k.filter((x)=>x!==C).map((x)=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',(e)=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||!mine(u))return;
@@ -78,6 +82,10 @@ const ownCookie = (u) => `${OWN}=${u}; Path=/; Max-Age=2592000; Secure; HttpOnly
 const dropOwn = `${OWN}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 // A crew invite opened before logging in (Ethan, 2026-11-24: "fix that"): its code is kept for a day, and the first
 // sets page after logging in brings them back to its join button.
+// Set by "log out" and "delete my account" so the Clerk page ends Clerk's own session on this browser too
+// (src/cramclerk.js). "out", or "del.<account>" after a delete.
+const CLERK_END = '__Host-clerk';
+const clerkEnd = (v) => `${CLERK_END}=${v}; Path=/; Max-Age=${v ? 300 : 0}; Secure; HttpOnly; SameSite=Lax`;
 const JOIN = '__Host-join';
 const joinCookie = (code) => `${JOIN}=${code}; Path=/; Max-Age=86400; Secure; HttpOnly; SameSite=Lax`;
 const dropJoin = `${JOIN}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
@@ -91,7 +99,7 @@ const go = (to, cookie) => new Response(null, { status: 303, headers: { location
 // token) goes to no other site; same-origin, not no-referrer, so a browser without Sec-Fetch-Site still sends a real Origin.
 const goneFor = (req) => (title, body, status = 404, form = null) => new Response(notFoundHtml(title, body, Boolean(cookieOf(req, OWN)), form),
   { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store',
-    'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; ${form ? "form-action 'self'; " : ''}base-uri 'none'; frame-ancestors 'none'`,
+    'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; ${form ? `form-action 'self'${form.to ? ` ${form.to}` : ''}; ` : ''}base-uri 'none'; frame-ancestors 'none'`,
     ...(form ? { 'referrer-policy': 'same-origin' } : {}) } });
 const PAGE_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self' https://accounts.google.com; base-uri 'none'; frame-ancestors 'none'" };
@@ -122,7 +130,12 @@ export default {
     const url = new URL(req.url);
     // The kill switch: nothing comes in.
     if (env.PAUSED === '1') return new Response('paused', { status: 503 });
-    return (await route(req, env, url)) || new Response('Not found', { status: 404 });
+    const r = (await route(req, env, url)) || new Response('Not found', { status: 404 });
+    // Every answer: https only from now on, and no guessing at a file's type.
+    const out = new Response(r.body, r);
+    out.headers.set('strict-transport-security', 'max-age=31536000');
+    out.headers.set('x-content-type-options', 'nosniff');
+    return out;
   },
 };
 
@@ -130,6 +143,12 @@ async function route(req, env, url) {
   const origin = env.PUBLIC_URL.replace(/\/$/, '');
   const get = req.method === 'GET';
   const gone = goneFor(req);
+  // Out: by way of the Clerk page when Clerk is on, which ends its session and goes on to the front page.
+  const leaveTo = (cookie, mark) => {
+    const r = clearSite(go(clerkOn(env) ? '/signin/clerk' : '/', cookie));
+    if (clerkOn(env)) r.headers.append('set-cookie', clerkEnd(mark));
+    return r;
+  };
   // The signed-in person's name and picture, for the "you" chip in the top bar on every page.
   const profOf = async (u) => { const [puid, pkey] = u ? await who(env, u) : []; const r = puid && await op(env, puid, { op: 'me', key: pkey }); return r?.profile ? { name: r.profile.name, pic: r.profile.pic } : null; };
   // A texted link with a live token (tok, for uid and key; clean is the address without it) signs in only after a
@@ -148,7 +167,15 @@ async function route(req, env, url) {
       : gone(`Sign in as ${y}?`, `This link opens ${y}'s sets on this browser. ${back}`, 200, { action: '/signin', fields, label: 'sign in', alt: { href: '/', label: 'back to cramdeck' } });
   };
   if (get && url.pathname === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nDisallow: /address\n\nSitemap: ${origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
-  if (get && url.pathname === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${origin}/</loc></url>\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
+  if (get && url.pathname === '/sitemap.xml') {
+    // Every page meant for search engines, and every community deck that is up.
+    let decks = [];
+    try { decks = env.INDEX ? await listed(env.INDEX) : []; } catch { decks = []; }
+    const urls = ['/', '/community', '/connect', '/privacy', '/terms', ...decks.map((id) => `/community/${id}`)];
+    return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${origin}${u}</loc></url>`).join('\n')}\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+  }
+  // How to add Cramdeck to Claude or ChatGPT (src/connect.js).
+  if (get && url.pathname === '/connect') return new Response(connectHtml({ origin, signed: Boolean(cookieOf(req, OWN)), me: await profOf(cookieOf(req, OWN)) }), { headers: INDEXED_HEADERS });
   // Up to three of the most saved community decks for the front page strip (none if the library is empty or down).
   const topDecks = async (env) => { try { return env.INDEX ? (await search(env.INDEX, '')).slice(0, 3) : []; } catch { return []; } };
   // Signed in on this browser: straight to their sets.
@@ -162,7 +189,7 @@ async function route(req, env, url) {
     }
     return new Response(addressHtml({ addr: env.MAILING_ADDRESS, signed, token: await addressToken(env.STATE_KEY) }), { headers });
   }
-  if (get && (url.pathname === '/privacy' || url.pathname === '/terms')) return new Response(legalHtml(url.pathname.slice(1), Boolean(cookieOf(req, OWN)), await profOf(cookieOf(req, OWN))), { headers: COMMUNITY_HEADERS });
+  if (get && (url.pathname === '/privacy' || url.pathname === '/terms')) return new Response(legalHtml(url.pathname.slice(1), Boolean(cookieOf(req, OWN)), await profOf(cookieOf(req, OWN)), origin), { headers: INDEXED_HEADERS });
   // The two fonts, passed through from Dimpy Labs' site (a page may only load fonts from its own address).
   const font = get && url.pathname.match(/^\/fonts\/(Fraunces|InstrumentSans)\.woff2$/);
   if (font) {
@@ -170,6 +197,9 @@ async function route(req, env, url) {
     return new Response(r.body, { status: r.status, headers: { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=604800' } });
   }
   if (get && url.pathname.startsWith('/katex/')) return katexAsset(url.pathname.slice(7));
+  // The file upload's reader (src/importer.js) and the libraries it loads (src/vendor.js).
+  if (get && url.pathname === '/import.js') return new Response(IMPORTER_JS, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' } });
+  if (get && url.pathname.startsWith(`${VENDOR}/`)) return vendorAsset(url.pathname.slice(VENDOR.length + 1));
   // Install to home screen (a web app): it opens /study and the sign-in cookie says whose. No token in it.
   if (get && url.pathname === '/study.webmanifest') {
     return new Response(JSON.stringify({ name: 'Cramdeck', short_name: 'cramdeck', start_url: '/study', scope: '/', display: 'standalone',
@@ -180,6 +210,9 @@ async function route(req, env, url) {
   if (icon) return new Response(Uint8Array.from(atob(icon[1] ? ICON_512 : ICON_180), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' } });
   if (get && url.pathname === '/sw.js') return new Response(SW, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' } });
   // A set page sending its progress (src/studysync.js): only with the owner's study page token, and only for their own set.
+  // A student's own AI as a connector (src/mcp.js).
+  const ai = await mcpRoute(env, req, url, { op, live, cookieOf, OWN, sameSite, readCapped, tooMany, gone, go, profOf, signIn: clerkOn(env) ? '/signin/clerk' : '/dimpyonboarding' });
+  if (ai) return ai;
   const prog = req.method === 'POST' && url.pathname.match(/^\/cards\/([^/]+)\/(progress|teach)$/);
   if (prog) {
     if (!sameSite(req, env)) return new Response('Not allowed', { status: 403 });
@@ -214,10 +247,19 @@ async function route(req, env, url) {
     const r = await op(env, uid, { op: 'merge', key, src: b.src, title: b.title, cards: b.cards, prog: b.prog, exam: b.exam });
     return r ? Response.json(r, { headers: { 'cache-control': 'no-store' } }) : new Response('Not allowed', { status: 403 });
   }
-  const page = get && url.pathname.match(/^\/cards\/([^/]+)$/);
+  // A set or a share link, short (/set/, /s/) or long (/cards/).
+  const page = get && url.pathname.match(/^\/(cards|set|s)\/([^/]+)$/);
   if (page) {
-    const share = await readShareLink(env, page[1]);
-    const t = share || await readPageLink(env, 'cards', page[1]);
+    const [, kind, token] = page;
+    const share = kind === 's' ? (/^[a-z0-9]{10}$/.test(token) ? await readShortLink(env.INDEX, token) : null) : kind === 'cards' ? await readShareLink(env, token) : null;
+    let t = share || (kind === 'cards' ? await readPageLink(env, 'cards', token) : null);
+    if (kind === 'set' && /^[0-9a-f]{8}$/.test(token)) {
+      const c = cookieOf(req, OWN);
+      const [uid, k] = c ? await who(env, c) : [];
+      if (!uid) return gone('This set is private', 'Only the person who made it can open this link. Ask them for a share link.', 403);
+      const found = await op(env, uid, { op: 'setid', key: k, short: token });
+      t = found ? { uid, id: found.id } : null;
+    }
     // Ethan, 2026-11-19: "Yes, owner only". A set's own link opens with the owner's study token, from the sign-in
     // cookie, or once from the link Dimpy texts (?o=), which leaves the cookie; anyone else needs a share link.
     const own = t && !share;
@@ -236,7 +278,7 @@ async function route(req, env, url) {
     // link is never added to the viewer's account by itself (PR2-M2): signed in, and not the owner, the page shows
     // "save to my sets".
     const viewer = own ? t.uid : (await who(env, cookieOf(req, OWN)))[0] || '';
-    return new Response(cardsHtml({ ...d, teach: env.TEACH_BACK === 'on', who: viewer, ...(own ? { own: { u: o, id: t.id, back: url.pathname, pub }, me: await profOf(o) } : { save: Boolean(viewer) && viewer !== t.uid }) }, n), { headers: { ...pageHeaders(n), ...(own ? { 'set-cookie': ownCookie(o) } : {}) } });
+    return new Response(cardsHtml({ ...d, teach: env.TEACH_BACK === 'on', who: viewer, sid: t.id, ...(own ? { short: `/set/${t.id.slice(0, 8)}`, api: new URL(await pageLink(env, t.uid, 'cards', t.id)).pathname, own: { u: o, id: t.id, back: `/set/${t.id.slice(0, 8)}`, pub }, me: await profOf(o) } : { save: Boolean(viewer) && viewer !== t.uid }) }, n), { headers: { ...pageHeaders(n), ...(own ? { 'set-cookie': ownCookie(o) } : {}) } });
   }
   // "log in with dimpy": the number they text Dimpy from goes to Dimpy, which texts a member their study link.
   // Everyone sees the same reply, so the page doesn't tell who has Dimpy. The number is never kept here.
@@ -257,8 +299,18 @@ async function route(req, env, url) {
     if (!clerkOn(env)) return gone('Not yet', 'Clerk sign-in is not on yet.');
     const c = cookieOf(req, OWN);
     if (c && (await live(env, c)).length) return go('/study');
-    const n = nonce();
-    return new Response(clerkSignInHtml(env, n), { headers: clerkHeaders(env, n) });
+    const n = nonce(), mark = cookieOf(req, CLERK_END) || '';
+    const del = /^del\.([0-9a-f]{32})$/.exec(mark);
+    const end = del ? { del: del[1] } : mark === 'out' ? { out: 1 } : null;
+    return new Response(clerkSignInHtml(env, n, end), { headers: { ...clerkHeaders(env, n), ...(mark ? { 'set-cookie': clerkEnd('') } : {}) } });
+  }
+  if (req.method === 'POST' && url.pathname === '/signin/clerk/whose') {
+    if (!clerkOn(env)) return new Response('Not found', { status: 404 });
+    if (!sameSite(req, env)) return new Response('Not allowed', { status: 403 });
+    if (await tooMany(env, req)) return Response.json({ ok: false }, { status: 429 });
+    let b = null;
+    try { b = JSON.parse(await readCapped(req, 16384)); } catch { b = null; }
+    return Response.json({ ok: Boolean(b?.token) && await clerkIs(env, b.token, b.uid) }, { headers: { 'cache-control': 'no-store' } });
   }
   if (req.method === 'POST' && url.pathname === '/signin/clerk/callback') {
     if (!clerkOn(env)) return new Response('Not found', { status: 404 });
@@ -291,12 +343,12 @@ async function route(req, env, url) {
       const [q, sub, sort] = [url.searchParams.get('q') || '', url.searchParams.get('s') || '', url.searchParams.get('sort') === 'new' ? 'new' : 'saved'];
       const limit = Math.min(Math.max(Number(url.searchParams.get('n')) || 30, 30), 300);
       const rows = await search(env.INDEX, q, { s: sub, sort, limit });
-      return new Response(communityHtml({ rows: rows.slice(0, limit), more: rows.length > limit, limit, q, s: sub.toLowerCase(), sort, subjects: await subjects(env.INDEX), signed: Boolean(signed), me, reported: url.searchParams.has('reported') }), { headers: COMMUNITY_HEADERS });
+      return new Response(communityHtml({ rows: rows.slice(0, limit), more: rows.length > limit, limit, q, s: sub.toLowerCase(), sort, subjects: await subjects(env.INDEX), signed: Boolean(signed), me, reported: url.searchParams.has('reported'), origin }), { headers: INDEXED_HEADERS });
     }
     const deck = await getDeck(env.INDEX, comm[2]);
     if (!deck) return gone('Not here', 'This deck was taken down, or it was never one.');
     if (get && comm[1] && !comm[3]) { const n = nonce(), wid = signed ? (await who(env, signed))[0] || '' : ''; return new Response(cardsHtml({ title: deck.title, cards: deck.cards, who: wid, guest: !wid, nav: { signed: Boolean(signed), me, back: { href: `/community/${deck.id}`, label: 'community deck' } } }, n), { headers: pageHeaders(n) }); }
-    if (get && !comm[1] && !comm[3]) return new Response(deckHtml(deck, { signed: Boolean(signed), me }), { headers: COMMUNITY_HEADERS });
+    if (get && !comm[1] && !comm[3]) return new Response(deckHtml(deck, { signed: Boolean(signed), me, origin }), { headers: INDEXED_HEADERS });
     if (req.method === 'POST' && !comm[1] && comm[3]) {
       if (!sameSite(req, env)) return new Response('Not allowed', { status: 403 });
       const [uid, key] = signed ? await live(env, signed) : [];
@@ -398,7 +450,7 @@ async function route(req, env, url) {
       console.error('logout: key not changed');
       return gone('Log out did not finish', 'You are still signed in. Try again.', 503, { action: '/logout', fields: {}, label: 'try again', alt: { href: '/study', label: 'go to your sets' } });
     }
-    return clearSite(go('/', dropOwn));
+    return leaveTo(dropOwn, 'out');
   }
   // The sign in confirm (PR2 N1): the only place a texted token becomes the cookie. A POST from this site only, so
   // another site's page can't sign a browser in to an account it picked. to is a clean Cramdeck page, never a token.
@@ -413,7 +465,7 @@ async function route(req, env, url) {
     const [uid] = await live(env, u);
     if (!uid) return gone('Link expired', clerkOn(env) ? 'Sign in again to open your sets.' : 'Text Dimpy "study" for a new link.');
     const t = f.get('to') || '';
-    const ok = /^\/(study|me|study\/new|study\/edit\/[0-9a-f]{24}|cards\/[\w.-]{1,160})(\?[\w=&.%-]{0,200})?$/.test(t) && !/[?&][uo]=/.test(t);
+    const ok = /^\/(study|me|study\/new|study\/edit\/[0-9a-f]{24}|cards\/[\w.-]{1,160}|set\/[0-9a-f]{8})(\?[\w=&.%-]{0,200})?$/.test(t) && !/[?&][uo]=/.test(t);
     return go(ok ? t : '/study', ownCookie(u));
   }
   // The old GET changes nothing now: to the log out button, or the front page.
@@ -431,12 +483,12 @@ async function route(req, env, url) {
         if (f.get('sure') !== 'yes') return go('/study');
         const r = await op(env, uid, { op: 'act', key, act: 'delete_account' });
         if (!r?.deleted) return gone('Not deleted yet', 'Something went wrong and nothing was deleted. Try again in a minute.');
-        return clearSite(go('/', dropOwn));
+        return r.kind === 'clerk' ? leaveTo(dropOwn, `del.${uid}`) : clearSite(go('/', dropOwn));
       }
       const del = f.get('del') && f.get('act') === 'cards_edit';
       const r = await op(env, uid, { op: 'act', key, act: del ? 'delete' : f.get('act'), v: del ? `cards:${f.get('v')}` : f.get('v'), title: f.get('title'), text: f.get('text'), cards: f.get('cards'), days: f.get('days'), subject: f.get('subject'), name: f.get('name'), pic: f.get('pic') });
       const back = f.get('back'), why = r?.ok === false && /^[a-z]{1,12}$/.test(r.why || '') ? r.why : '';
-      const to = /^\/cards\/[\w.-]{1,160}$|^\/me$/.test(back || '') ? back : '/study';
+      const to = /^\/(cards\/[\w.-]{1,160}|set\/[0-9a-f]{8}|me)$/.test(back || '') ? back : '/study';
       return go(why ? `${to}${to.includes('?') ? '&' : '?'}why=${why}` : to);
     }
     // From a link (?u=), or the sign-in cookie on this browser. An expired cookie is cleared and they land on the front page.
@@ -448,14 +500,19 @@ async function route(req, env, url) {
     // A link with the token in it (the one Dimpy texts, an old bookmark or home screen icon): the confirm, then the
     // cookie and the clean address. A crew invite waits in its own cookie for the sets page after.
     if (url.searchParams.get('u')) { url.searchParams.delete('u'); return viaLink(u, uid, key, url.pathname + url.search); }
+    // An AI app waiting to be allowed (src/mcp.js) brings them back to its question.
+    const waiting = url.pathname === '/study' && cookieOf(req, MCP_COOKIE);
+    let want = '';
+    try { want = waiting ? decodeURIComponent(waiting) : ''; } catch { want = ''; }
+    if (want.startsWith('?')) return go(`/oauth/authorize${want}`, dropReturn);
     const jc = url.pathname === '/study' && cookieOf(req, JOIN);
     if (jc && /^[A-Z]{6}$/.test(jc) && env.INDEX) return go(`/crews/join/${jc}`, dropJoin);
     const n = nonce();
     const set = sp[1] ? (d.sets || []).find((x) => x.id === sp[1]) : null;
     if (sp[1] && !set) return go('/study');
     const back = url.searchParams.get('back');
-    const html = url.pathname === '/me' ? meHtml(d, u, n) : url.pathname === '/study' ? studyHomeHtml(d, u, n) : editorHtml(d, u, n, set, /^\/cards\/[\w.-]{1,160}$/.test(back || '') ? back : '');
-    return new Response(html, { headers: { ...PAGE_HEADERS, 'set-cookie': ownCookie(u), 'content-security-policy': PAGE_HEADERS['content-security-policy'].replace("default-src 'none';", `default-src 'none'; script-src 'nonce-${n}';`).replace("img-src 'self';", "img-src 'self' data: blob:;") } });
+    const html = url.pathname === '/me' ? meHtml(d, u, n) : url.pathname === '/study' ? studyHomeHtml(d, u, n) : editorHtml(d, u, n, set, /^\/(cards\/[\w.-]{1,160}|set\/[0-9a-f]{8})$/.test(back || '') ? back : '');
+    return new Response(html, { headers: { ...PAGE_HEADERS, 'set-cookie': ownCookie(u), 'content-security-policy': PAGE_HEADERS['content-security-policy'].replace("default-src 'none';", `default-src 'none'; script-src 'nonce-${n}'${/^\/study\/(new|edit)/.test(url.pathname) ? " 'self' 'wasm-unsafe-eval'" : ''};`).replace("img-src 'self';", "img-src 'self' data: blob:;") } });
   }
   return null;
 }

@@ -78,7 +78,7 @@ ${CRAM_CSS}
 ${MASCOT_CSS}
 ${FRAME_CSS}
 ${FOOT_CSS}
-.top{padding-bottom:2.2rem}
+.top{padding-bottom:3.7rem}
 .sheet>.in{text-align:center;padding:2rem 0 1rem}.sheet .dimpy{width:4.2rem;height:4.2rem;margin:0 auto 1rem}
 .in h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:2rem;line-height:1.05;letter-spacing:-.03em;margin:0 0 .6rem;text-transform:lowercase;overflow-wrap:anywhere}
 .in p{font-size:1.125rem;line-height:1.45;color:var(--ink2);margin:0 auto 1.6rem;max-width:26rem;text-transform:lowercase}
@@ -106,7 +106,7 @@ ${MASCOT_CSS}
 ${FRAME_CSS}
 ${FOOT_CSS}
 ${GOOGLE_CSS}
-.landing{--w:66rem}.landing .top{padding-bottom:2.2rem}
+.landing{--w:66rem}.landing .top{padding-bottom:3.7rem}
 .hg{display:grid;gap:1.6rem;padding-top:.6rem}
 .hero{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:2.5rem;line-height:1.02;letter-spacing:-.03em;margin:0 0 .7rem;text-wrap:balance}
 .lede{color:var(--ink2);font-size:1.125rem;line-height:1.45;margin:0 0 1.3rem}

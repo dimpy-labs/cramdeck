@@ -107,7 +107,7 @@ try {
   await check('share from the menu makes a link listed on you', async () => {
     await js(`${$}$('mShare').click();`);
     await act(`${$}$('shareDlg').querySelector('form').requestSubmit();`);
-    return (await js(`${$}return location.pathname==='/me'&&qa('[data-copy]').length===1`)) || 'no link on /me';
+    return (await js(`${$}return location.pathname==='/me'&&qa('.share [data-copy]').length===1`)) || 'no link on /me';
   });
   await check('a tile click opens the set overview', async () => {
     await go('/study');
@@ -139,7 +139,7 @@ try {
     await act(`${$}qa('article.set').find((a)=>a.textContent.includes('Bio cells')).querySelector('a.tt').click();`);
     const key = (k, o = {}) => `document.dispatchEvent(new KeyboardEvent('keydown',{key:'${k}',bubbles:true,...${JSON.stringify(o)}}));`;
     const pause = 'await new Promise((r)=>setTimeout(r,300));';
-    const st = `const S=JSON.parse(localStorage.getItem('dimpy-cards-'+location.pathname.split('/').pop().split('.')[1])||'{}');`;
+    const st = `const S=JSON.parse(localStorage.getItem(K)||'{}');`;
     const steps = [
       // new cards are not due: the overview says 0 due and how many are new
       [`return $('oDue').textContent+'|'+$('oMin').textContent`, '0 due|nothing due. 6 new cards to learn.'],
@@ -170,7 +170,7 @@ try {
     const reopen = async () => { await sleep(1500); await go(`${path}?m=flashcards`); await sleep(800); await js(`${$}if($('rvChip').getAttribute('aria-pressed')!=='true')$('rvChip').click()`); };
     const seen = () => js(`${$}return [$('rvChip').getAttribute('aria-pressed'),$('pos').textContent,!$('btns').hidden,$('done').style.display,$('again').firstChild.data,$('got').firstChild.data,$('againIn').textContent+$('gotIn').textContent,$('again').disabled].join()`);
     // every card as saved in this browser, stars left out
-    const saved = () => js(`const S=JSON.parse(localStorage.getItem('dimpy-cards-'+location.pathname.split('/').pop().split('.')[1])||'{}');return Object.keys(S).sort().map((n)=>{const {star,...r}=S[n];return n+JSON.stringify(r)}).join('|')`);
+    const saved = () => js(`const S=JSON.parse(localStorage.getItem(K)||'{}');return Object.keys(S).sort().map((n)=>{const {star,...r}=S[n];return n+JSON.stringify(r)}).join('|')`);
     const tick = 'await new Promise((r)=>setTimeout(r,260));';
     const arrow = (k) => `document.dispatchEvent(new KeyboardEvent('keydown',{key:'${k}',bubbles:true}));`;
     await reopen();

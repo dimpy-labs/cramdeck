@@ -8,6 +8,8 @@
 // and a "..." menu (open, share, edit, delete). You (/me): profile, plan, shared links, log out, delete. The editor
 // (/study/new, /study/edit/<id>): a focus page with no bars, card by card or a pasted list with a preview.
 import { PAGE_CSS, MASCOT, MASCOT_CSS, CRAM_CSS, CRAM_BRAND, PARSE_JS } from './cards.js';
+import { VENDOR } from './vendor.js';
+import { connectSteps, STEPS_CSS } from './connect.js';
 import { esc, foot, FOOT_CSS, pfp, PFP_CSS, band, tabs, FRAME_CSS, FRAME_JS } from './frame.js';
 import { studyDay } from './studysync.js';
 export { FOOT_CSS, foot, esc } from './frame.js';
@@ -107,7 +109,7 @@ ${sets.length ? `<div class="sethead"><h2 class="sec">your sets</h2><div class="
 ${sets.length > 6 ? '<input type="search" id="find" placeholder="search your sets" aria-label="search your sets">' : ''}
 <div class="sets" id="grid">${sets.map(tile).join('\n')}
 <a class="set newt" href="/study/new"><b>+ new set</b><span>type cards, paste a list or upload a file</span></a></div>`
-    : `<div class="empty-s">${MASCOT}<h3>make your first set</h3><p>type cards one by one, paste a list from your notes or another app${d.google ? '' : ', or ask dimpy'}.</p><div class="dlgrow"><a class="b1" href="/study/new">make a set</a><a class="b2" href="/study/new?paste=1">paste a list</a></div></div>`}
+    : `<div class="empty-s">${MASCOT}<h3>make your first set</h3><p>type cards one by one, paste a list from your notes or another app${d.google ? '' : ', or ask dimpy'}.</p><div class="dlgrow"><a class="b1" href="/study/new">make a set</a><a class="b2" href="/study/new?upload=1">upload a file</a><a class="b2" href="/study/new?paste=1">paste a list</a></div></div>`}
 <p class="fine" id="streakOn" hidden>your streak is hidden. <button class="link" type="button" id="streakShow">show it</button></p>
 </div>${foot()}</main>
 ${tabs('sets')}
@@ -163,10 +165,11 @@ guestUp();addEventListener('online',guestUp);
 // You (/me): the profile shown on published decks, the plan, shared links, appearance, log out and deleting the account.
 export function meHtml(d, u, nonce = '') {
   const shares = d.shares || [];
+  const day = (at) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase();
   return `${head('you · cramdeck')}
 <style>${UI_CSS}
 .box{border:1.5px solid var(--line2);border-radius:1.1rem;background:var(--card);padding:1.1rem 1.2rem;margin:0 0 .8rem}.box h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.25rem;margin:0 0 .35rem}
-.box p{margin:.2rem 0;color:var(--ink2);line-height:1.45}.box .fine{margin:.5rem 0 0;font-size:.875rem}
+.box p{margin:.2rem 0;color:var(--ink2);line-height:1.45}.box code{overflow-wrap:anywhere;font-size:.9375rem}${STEPS_CSS}.box .share{margin-top:.6rem}.box .fine{margin:.5rem 0 0;font-size:.875rem}
 .prow{display:flex;align-items:center;gap:1rem}.prow .pfp{width:3.4rem;height:3.4rem;font-size:1.3rem}.prow b{font-size:1.125rem}.prow .gap{flex:1}
 #profile{margin-top:1rem;display:grid;gap:.7rem}#profile label{font-size:.875rem;font-weight:650}
 .file{font-size:.875rem;font-weight:650;color:var(--ink);cursor:pointer;text-decoration:underline}.file input{position:absolute;opacity:0;width:1px;height:1px}
@@ -184,6 +187,14 @@ ${d.profile ? `<section class="box"><h2>profile</h2><div class="prow">${pfp(d.pr
 ${d.google ? '' : `<section class="box"><h2>your plan</h2><p>${planLine(d)}</p></section>`}
 <section class="box"><h2>shared links</h2>${shares.length ? shares.map((s) => `<div class="share"><div><b>${esc(s.title)}</b><small>${s.until ? `works until ${new Date(s.until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase()}` : 'no end date'}</small></div>
 <button class="b1 sm" type="button" data-copy="${esc(s.url)}">copy link</button><form method="post" action="/study">${hidden(u, 'unshare', s.sh, '/me')}<button class="link">stop sharing</button></form></div>`).join('\n') : '<p class="fine">none yet. to share a set, open the menu on it on your sets page.</p>'}</section>
+<section class="box" id="connections"><h2>manage connections</h2>
+${d.google ? '' : '<div class="share"><div><b>dimpy</b><small>texts you your study link and reminders</small></div></div>'}
+${(d.apps || []).map((a) => `<div class="share"><div><b>${esc(a.name)}</b><small>can read your sets and add cards. connected ${day(a.at)}, last used ${day(a.used)}</small></div><form method="post" action="/study">${hidden(u, 'disconnect', a.id, '/me')}<button class="link">disconnect</button></form></div>`).join('\n')}
+${(d.apps || []).length || !d.google ? '' : '<p class="fine">nothing is connected yet.</p>'}</section>
+<section class="box" id="ai"><h2>add cramdeck to your ai</h2><p>have your claude or chatgpt write sets straight into this account. copy this address, then follow the steps for your app.</p>
+<div class="rowb" style="margin-bottom:.8rem"><code>${esc(d.mcp)}</code><button class="b1 sm" type="button" data-copy="${esc(d.mcp)}">copy address</button></div>
+${connectSteps(d.mcp)}
+<p class="fine"><a href="/connect">the full guide</a></p></section>
 <p class="fine" id="streakOn" hidden>your streak is hidden. <button class="link" type="button" id="streakShow">show it</button></p>
 <section class="box"><h2>account</h2><div class="rowb"><form method="post" action="/logout"><button class="b2 sm">log out</button></form><a class="chip" href="/privacy">privacy</a><a class="chip" href="/terms">terms</a></div>
 ${d.google ? `<form class="gone" method="post" action="/study" style="margin-top:1rem">${hidden(u, 'delete_account')}<label><input type="checkbox" name="sure" value="yes" required> delete my cramdeck account and every set in it. this can't be undone.</label><button class="b2 sm" style="color:var(--bad);border-color:var(--bad)">delete my account</button></form>` : '<p>to delete your account, text dimpy "delete my account".</p>'}</section>
@@ -221,22 +232,29 @@ label.lbl{display:block;font-size:.875rem;font-weight:650;margin:0 0 .35rem}.tit
 .cardrow{display:grid;grid-template-columns:1.6rem 1fr auto;gap:.5rem;align-items:start;counter-increment:c}
 .cardrow::before{content:counter(c);font-size:.8125rem;color:var(--muted);padding-top:.8rem;text-align:right}
 .cardrow .two{display:grid;gap:.4rem;grid-template-columns:1fr}@media (min-width:560px){.cardrow .two{grid-template-columns:1fr 1.6fr}}
-.cardrow textarea{min-height:2.9rem;resize:vertical}
+.cardrow textarea{min-height:2.9rem;resize:vertical;field-sizing:content}
 .x{border:0;background:none;color:var(--muted);font-size:1.3rem;line-height:1;width:2.75rem;height:2.75rem;cursor:pointer}
 .bar2{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;justify-content:space-between;margin-top:1rem}
 .add{border:2px dashed var(--ink);background:none;border-radius:.8rem;min-height:2.75rem;padding:0 1.1rem;color:var(--ink);font:inherit;font-weight:650;cursor:pointer}
 .file{font-size:.875rem;font-weight:650;color:var(--ink);cursor:pointer;text-decoration:underline}.file input{position:absolute;opacity:0;width:1px;height:1px}
-#pasteText{min-height:13rem}.sep{margin:.45rem 0 0;font-size:.875rem;color:var(--muted)}
+#pasteText{min-height:13rem}
+.drop{display:block;text-align:center;padding:2rem 1.1rem;cursor:pointer}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop.over,.drop:focus-within{background:var(--card)}
+#upStat{margin:.8rem 0 0;font-weight:650;font-size:.875rem}#note{margin:0 0 .8rem;font-size:.875rem;line-height:1.45}
+#left{margin-top:1.2rem;font-size:.875rem}#left summary{font-weight:650;cursor:pointer;min-height:2.75rem;display:flex;align-items:center}#left div div{display:flex;gap:.8rem;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:.5rem 0}#left span{min-width:0;overflow-wrap:anywhere;color:var(--ink2)}.sep{margin:.45rem 0 0;font-size:.875rem;color:var(--muted)}
+.tip{display:flex;gap:.8rem;align-items:flex-start;background:var(--soft);border-radius:1.1rem;padding:.9rem 1rem;margin:0 0 .8rem;color:var(--ink);text-decoration:none}.tip i{flex:none;display:grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--btn);color:var(--btn-ink);font:600 .95rem/1 Fraunces,Georgia,serif}.tip span{display:grid;gap:.25rem}.tip b{font-size:.875rem;font-weight:650;line-height:1.4}.tip small{font-size:.8125rem;color:var(--muted);text-decoration:underline}
 #prev b{display:block;font-size:.875rem;margin:.8rem 0 .4rem}#prev .pv{display:grid;grid-template-columns:1fr 1.6fr;gap:.4rem .8rem;font-size:.875rem;border:1.5px solid var(--line2);border-radius:.8rem;padding:.6rem .8rem;background:var(--card)}#prev .pv span{overflow-wrap:anywhere}#prev .pv span:nth-child(odd){font-weight:650}#prev small{color:var(--muted);font-size:.8125rem}
 </style></head><body class="focus">
 <form id="editor" method="post" action="/study">${hidden(u, set ? 'cards_edit' : 'cards_new', set ? set.id : '', back)}<input type="hidden" name="cards" id="cardsJson">
 <header class="fbar"><a class="xbtn" href="${esc(back || '/study')}" aria-label="close without saving">×</a><b>${set ? 'edit set' : 'new set'}</b><button class="b1 sm" id="saveBtn">save set</button></header>
 <main id="main">
 <label class="lbl" for="title">set name</label><input type="text" class="title" name="title" id="title" placeholder="like bio ch 3" maxlength="80" required>
-<div class="seg" role="group" aria-label="how to add cards"><button type="button" id="toRows" aria-pressed="true">card by card</button><button type="button" id="toPaste" aria-pressed="false">paste a list</button></div>
-<div id="rows"><div class="cards" id="cardList"></div><div class="bar2"><button class="add" type="button" id="addCard">+ add card</button></div></div>
+<div class="seg" role="group" aria-label="how to add cards"><button type="button" id="toRows" aria-pressed="true">card by card</button><button type="button" id="toPaste" aria-pressed="false">paste a list</button><button type="button" id="toUp" aria-pressed="false">upload a file</button></div>
+<div id="rows"><p id="note" aria-live="polite" hidden></p><div class="cards" id="cardList"></div><div class="bar2"><button class="add" type="button" id="addCard">+ add card</button></div><details id="left" hidden><summary></summary><div></div></details></div>
 <div id="paste" hidden><label class="lbl" for="pasteText">one card a line</label><textarea id="pasteText" placeholder="term - definition. quizlet, knowt and anki exports work."></textarea><div id="prev" aria-live="polite"></div>
-<div class="bar2"><label class="file">upload a file<input type="file" id="file" accept=".txt,.csv,.tsv,text/plain,text/csv,text/tab-separated-values"></label></div></div>
+</div>
+<div id="up" hidden><a class="tip" href="/connect" target="_blank" rel="noopener"><i aria-hidden="true">i</i><span><b>we recommend using your own ai to upload these for the best results.</b><small>connect claude or chatgpt</small></span></a>
+<label class="add drop" id="drop">choose a file<input type="file" id="file" accept=".pptx,.pdf,.docx,.xlsx,.odp,.odt,.ods,.txt,.md,.csv,.tsv,.html,.htm,.rtf,image/*"></label>
+<p class="sep">powerpoint, pdf, word, excel, a photo of notes or a text file. it is read on your device and never uploaded.</p><p id="upStat" role="status"></p></div>
 </main></form>
 <script type="application/json" id="set">${data(set ? { title: set.title, cards: set.cards || [] } : null)}</script>
 <script nonce="${nonce}">
@@ -249,20 +267,52 @@ ${PARSE_JS}
 function parse(text){return parseCards(text,1e9).map((c)=>[c.front,c.back])}
 function rowsNow(){return[...list.children].map((r)=>[...r.querySelectorAll('textarea')].map((t)=>t.value.trim())).filter(([a,b])=>a&&b)}
 const pasting=()=>!$('paste').hidden;
-function mode(p){$('rows').hidden=p;$('paste').hidden=!p;$('toRows').setAttribute('aria-pressed',String(!p));$('toPaste').setAttribute('aria-pressed',String(p));if(p)preview();else $('saveBtn').textContent='save set'}
+// Every box shows all of its words, so a card can be checked at a glance (browsers without field-sizing get this).
+const fit=(t)=>{if(!CSS.supports('field-sizing','content')&&t.offsetParent){t.style.height='auto';t.style.height=t.scrollHeight+3+'px'}};
+function mode(m){for(const [id,b] of [['rows','toRows'],['paste','toPaste'],['up','toUp']]){$(id).hidden=id!==m;$(b).setAttribute('aria-pressed',String(id===m))}if(m==='paste')preview();else{count();list.querySelectorAll('textarea').forEach(fit)}}
+function count(){const n=Math.min(rowsNow().length,300);$('saveBtn').textContent=!$('rows').hidden&&n&&!$('note').hidden?'save '+n+' card'+(n===1?'':'s'):'save set'}
 // The paste preview: how many cards the list makes and the first three, before saving.
 function preview(){const t=$('pasteText').value,p=parse(t),lines=t.split(/\\r?\\n/).filter((l)=>l.trim()&&!/^#[a-z ]+:\\S/.test(l.trim())).length,skip=lines-p.length,box=$('prev');box.innerHTML='';if(!lines){$('saveBtn').textContent='save set';return}
 const b=document.createElement('b');b.textContent=p.length+' card'+(p.length===1?'':'s')+' found'+(skip?', '+skip+' line'+(skip===1?'':'s')+' skipped (no term and definition)':'')+(p.length>300?'. a set holds 300, so the first 300 are saved':'');box.append(b);
 if(p.length){const g=document.createElement('div');g.className='pv';p.slice(0,3).forEach(([a,c])=>{const x=document.createElement('span'),y=document.createElement('span');x.textContent=a;y.textContent=c;g.append(x,y)});box.append(g);if(p.length>3){const m=document.createElement('small');m.textContent='and '+(p.length-3)+' more';box.append(m)}}
 const n=Math.min(p.length,300);$('saveBtn').textContent=n?'save '+n+' card'+(n===1?'':'s'):'save set'}
 $('pasteText').addEventListener('input',preview);
-$('toPaste').onclick=()=>{if(pasting())return;$('pasteText').value=rowsNow().map(([a,b])=>a+'\\t'+b).join('\\n');mode(true);$('pasteText').focus()};
-$('toRows').onclick=()=>{if(!pasting())return;const p=parse($('pasteText').value);list.innerHTML='';(p.length?p:[['','']]).forEach(([a,b])=>row(a,b));mode(false)};
+$('toPaste').onclick=()=>{if(pasting())return;$('pasteText').value=rowsNow().map(([a,b])=>a+'\\t'+b).join('\\n');mode('paste');$('pasteText').focus()};
+$('toRows').onclick=()=>{if(pasting()){const p=parse($('pasteText').value);list.innerHTML='';(p.length?p:[['','']]).forEach(([a,b])=>row(a,b))}mode('rows')};
+$('toUp').onclick=()=>{if(pasting()){const p=parse($('pasteText').value);if(p.length){list.innerHTML='';p.forEach(([a,b])=>row(a,b))}}mode('up')};
+list.addEventListener('input',(e)=>{fit(e.target);count()});list.addEventListener('click',count);
 $('addCard').onclick=()=>row().querySelector('textarea').focus();
-$('file').onchange=()=>{const x=$('file').files[0];if(!x)return;if(x.size>2e6){alert('that file is too big. split it into smaller sets.');return}const r=new FileReader();r.onload=()=>{$('pasteText').value=String(r.result);preview();if(!$('title').value)$('title').value=x.name.replace(/[.][^.]+$/,'').slice(0,80)};r.readAsText(x)};
+// A file becomes cards here on the device (src/importer.js, served as /import.js). pdf.js and the text reader for scans
+// and photos load only when a file needs them.
+let reader=null,ocr=null,busy=false;
+const say=(t)=>{$('upStat').textContent=t};
+const tools={say,canvas:(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c},
+pdf:async()=>{const p=await import('${VENDOR}/pdf.mjs');p.GlobalWorkerOptions.workerSrc='${VENDOR}/pdf.worker.mjs';return p},
+ocr:async(src)=>{if(!ocr){say('getting the text reader (about 7 MB, the first time only)');const T=(await import('${VENDOR}/ocr.mjs')).default;ocr=await T.createWorker('eng',1,{workerPath:'${VENDOR}/ocr.worker.js',corePath:'${VENDOR}/ocr.core.js',langPath:'${VENDOR}',workerBlobURL:false});await ocr.setParameters({preserve_interword_spaces:'1'})}return(await ocr.recognize(src)).data.text}};
+const WHY={old:'that is an older office file. open it, save it as .pptx, .docx or .xlsx, then add it again.',apple:'export it as a pdf or powerpoint first, then add that.',locked:'that pdf has a password. save a copy without one.',kind:"that kind of file can't be read. try a powerpoint, pdf, word, excel, photo or text file.",damaged:"that file couldn't be opened.",big:'that file is too big. split it into smaller parts.'};
+async function take(f){if(!f||busy)return;if(f.size>4e7){say(WHY.big);return}busy=true;say('reading your file');
+try{reader=reader||(await import('/import.js')).default;const r=await reader.read(f,tools);
+const name=f.name.replace(/[.][^.]+$/,'').slice(0,80);
+if(r.list!==undefined){$('pasteText').value=r.list;if(!$('title').value)$('title').value=name;say('');mode('paste');return}
+if(!r.cards.length&&!r.left.length){say("no words found in that file.");return}
+if(!$('title').value)$('title').value=name;
+[...list.children].forEach((x)=>{if([...x.querySelectorAll('textarea')].every((t)=>!t.value.trim()))x.remove()});
+const room=Math.max(0,300-list.children.length),over=r.cards.slice(room),made=r.cards.slice(0,room);
+made.forEach((c)=>row(c.front,c.back));if(!list.children.length)row();
+$('note').textContent=(made.length?made.length+' card'+(made.length===1?'':'s')+' from '+f.name+'. check them before you save.':'nothing in '+f.name+' was set out as cards. make them from the lines below.')+(over.length?' a set holds 300, so '+over.length+' are listed below.':'')+(r.notes.length?' '+r.notes.join(' '):'');
+$('note').hidden=false;leftover([...over.map((c)=>c.front+': '+c.back),...r.left],!made.length);say('');mode('rows')}
+catch(e){say(WHY[e&&e.message]||"couldn't read that file. check your connection and try again.");console.error(e)}
+finally{busy=false;$('file').value=''}}
+// What did not become a card is listed, one press from being one.
+function leftover(lines,open){const box=$('left'),into=box.lastElementChild;into.innerHTML='';box.hidden=!lines.length;box.open=open;
+const head=()=>{const n=into.children.length;box.firstElementChild.textContent=n+' line'+(n===1?'':'s')+" didn't become cards";box.hidden=!n};
+for(const t of lines){const d=document.createElement('div'),x=document.createElement('span'),b=document.createElement('button');x.textContent=t;b.type='button';b.className='chip';b.textContent='make a card';
+b.onclick=()=>{const short=t.length<=80,r=row(short?t:'',short?'':t);d.remove();head();count();r.querySelectorAll('textarea')[short?1:0].focus()};d.append(x,b);into.append(d)}head()}
+$('file').onchange=()=>take($('file').files[0]);
+const drop=$('drop');['dragenter','dragover'].forEach((n)=>drop.addEventListener(n,(e)=>{e.preventDefault();drop.classList.add('over')}));['dragleave','drop'].forEach((n)=>drop.addEventListener(n,(e)=>{e.preventDefault();drop.classList.remove('over')}));drop.addEventListener('drop',(e)=>take(e.dataTransfer.files[0]));
 $('editor').onsubmit=(e)=>{const cards=(pasting()?parse($('pasteText').value):rowsNow()).slice(0,300).map(([front,back])=>({front,back}));if(!cards.length){e.preventDefault();alert('add at least one card with both a term and a definition.');return}$('cardsJson').value=JSON.stringify(cards)};
 $('title').value=SET?SET.title:'';(SET&&SET.cards.length?SET.cards:[{},{},{}]).forEach((c)=>row(c.front,c.back));
-if(new URLSearchParams(location.search).get('paste'))mode(true);(SET?list.querySelector('textarea'):$('title')).focus();
+const Q=new URLSearchParams(location.search);if(Q.get('paste'))mode('paste');else if(Q.get('upload'))mode('up');(SET?list.querySelector('textarea'):$('title')).focus();
 </script>
 </body></html>`;
 }
