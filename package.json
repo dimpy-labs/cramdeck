@@ -1,0 +1,39 @@
+{
+  "name": "cramdeck",
+  "version": "1.0.0",
+  "description": "Cramdeck: a Dimpy Labs study app at cramdeck.fyi.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test \"test/*-test.mjs\"",
+    "legal": "node scripts/legal.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "katex": "0.19.1"
+  },
+  "devDependencies": {
+    "wrangler": "4.156.2"
+  },
+  "license": "MIT",
+  "homepage": "https://cramdeck.fyi",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dimpy-labs/cramdeck.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dimpy-labs/cramdeck/issues"
+  },
+  "keywords": [
+    "flashcards",
+    "fsrs",
+    "spaced-repetition",
+    "study",
+    "cloudflare-workers",
+    "durable-objects",
+    "d1",
+    "katex"
+  ]
+}

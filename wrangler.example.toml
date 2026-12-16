@@ -1,0 +1,59 @@
+# Copy this file to wrangler.toml for self-hosting or local development.
+name = "cramdeck"
+main = "src/worker.js"
+workers_dev = true
+preview_urls = false
+# For a custom domain, set workers_dev = false and uncomment:
+# routes = [{ pattern = "cramdeck.example.com", custom_domain = true }]
+compatibility_date = "2026-11-01"
+compatibility_flags = ["global_fetch_strictly_public"]
+
+[observability]
+enabled = true
+[observability.logs]
+invocation_logs = false
+
+# One SQLite-backed Durable Object per account (src/account.js).
+[[durable_objects.bindings]]
+name = "ACCOUNT"
+class_name = "Account"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Account"]
+
+# Community library and crews (index.sql).
+[[d1_databases]]
+binding = "INDEX"
+database_name = "cramdeck"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Rate limit for POST /signin (per visitor IP, 30 requests per minute).
+[[ratelimits]]
+name = "SIGNIN_LIMIT"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
+# Optional: Dimpy Labs internal RPC service binding (leave commented out for standalone self-hosting).
+# [[services]]
+# binding = "DIMPY"
+# service = "dimpy-api"
+# entrypoint = "DimpyInternal"
+
+[vars]
+PUBLIC_URL = "https://cramdeck.example.com"
+MODEL = "claude-haiku-5-5"
+PAUSED = "0"
+# Option 1 (recommended): Clerk sign-in (email, Google, Apple, passkeys).
+# Paste your Clerk Publishable Key (pk_test_... or pk_live_...):
+# CLERK_PUBLISHABLE_KEY = "REPLACE_WITH_YOUR_CLERK_PUBLISHABLE_KEY"
+# Option 2: Direct Google OAuth (fallback when Clerk is not set):
+# Uncomment and set your Google OAuth Web Client ID, then run:
+#   npx wrangler secret put CRAMDECK_GOOGLE_CLIENT_SECRET
+# CRAMDECK_GOOGLE_CLIENT_ID = "REPLACE_WITH_YOUR_GOOGLE_CLIENT_ID"
+# Uncomment to enable Teach It Back (requires ANTHROPIC_API_KEY secret):
+# TEACH_BACK = "on"
+
+# Required secrets (set via `npx wrangler secret put NAME` or `--secrets-file` on first deploy).
+[secrets]
+required = ["ID_KEY", "STATE_KEY"]

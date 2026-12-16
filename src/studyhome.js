@@ -1,0 +1,292 @@
+// The study home (Ethan, 2026-11-19: "making its own page that students can use", "That also links to dimpy?", then
+// "build the card by card editor, and try to take up the whole space on desktop"): one page per student with every
+// flashcard set, theirs to open, make, edit or delete. Sets Dimpy makes land here too. Free on every plan: studying and
+// the sets they write themselves. Dimpy writing a set for them is the paid part (src/plugins.js). Reached from a signed
+// link only the student gets (text "study"), good for 30 days and bound to their calendar key. No "text dimpy to make a
+// set" button (Ethan, 2026-11-23: "Remove the text dimpy to make you a set").
+// Three pages: Sets (/study) has today's numbers, the streak and a grid of sets, each with "study"
+// and a "..." menu (open, share, edit, delete). You (/me): profile, plan, shared links, log out, delete. The editor
+// (/study/new, /study/edit/<id>): a focus page with no bars, card by card or a pasted list with a preview.
+import { PAGE_CSS, MASCOT, MASCOT_CSS, CRAM_CSS, CRAM_BRAND, PARSE_JS } from './cards.js';
+import { esc, foot, FOOT_CSS, pfp, PFP_CSS, band, tabs, FRAME_CSS, FRAME_JS } from './frame.js';
+import { studyDay } from './studysync.js';
+export { FOOT_CSS, foot, esc } from './frame.js';
+const data = (v) => JSON.stringify(v).replace(/</g, '\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
+
+const head = (title) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${esc(title)}</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)"><meta name="robots" content="noindex"><link rel="manifest" href="/study.webmanifest"><link rel="apple-touch-icon" href="/img/study-icon.png"><meta name="apple-mobile-web-app-title" content="cramdeck"><meta name="apple-mobile-web-app-capable" content="yes">`;
+// Buttons, fields and section heads the three pages share (the spec's primary, secondary and text buttons).
+const UI_CSS = `${PAGE_CSS}
+${CRAM_CSS}
+${MASCOT_CSS}
+${FRAME_CSS}
+${FOOT_CSS}
+${PFP_CSS}
+input[type=text],input[type=search],textarea{display:block;width:100%;font:inherit;font-size:1rem;padding:.7rem .9rem;border-radius:.8rem;border:2px solid var(--line2);background:var(--card);color:var(--ink)}
+input:focus,textarea:focus{outline:2px solid var(--hl-soft);border-color:var(--ink)}
+.fine{color:var(--muted)}`;
+const hidden = (u, act, v = '', back = '') => `<input type="hidden" name="u" value="${esc(u)}"><input type="hidden" name="act" value="${act}"><input type="hidden" name="v" value="${esc(v)}">${back ? `<input type="hidden" name="back" value="${esc(back)}">` : ''}`;
+const meOf = (d) => (d.profile ? { name: d.profile.name, pic: d.profile.pic } : d.name ? { name: d.name } : null);
+const planLine = (d) => (d.paid ? 'dimpy makes sets for you whenever you ask.' : d.weekLeft ? 'on free, dimpy makes you one set a week. making your own is always free.' : "on free, dimpy makes you one set a week, and this week's is used. making your own is always free.");
+
+// d = { name, paid (Basic or High), weekLeft (Free: a Dimpy-made set left this week), sets: [{ id,
+// title, n, url, cards: [{ front, back }], and from src/studysync.js studyStats: known, due, studied, exam, ready }],
+// streak, shares, profile, now, today (their date) }. u = the page's own token, sent back with each change. Every number
+// shown is real: the today tile's due counts cards never studied too, a set's tile shows due (studied, due by now) and
+// new apart, the same as the set page, "known" is FSRS stability of 2 days or more, ready is the set
+// page's own estimate.
+export function studyHomeHtml(d, u, nonce = '') {
+  const sets = d.sets || [];
+  const go = (p) => `${p.url}?m=${{ flip: 'flashcards', learn: 'learn', match: 'match', test: 'test' }[p.mode] || 'last'}`;
+  const DAY = 864e5, pct = (a, b) => Math.round((100 * a) / Math.max(1, b));
+  const daysTo = (e) => Math.round((Date.parse(e) - Date.parse(d.today || e)) / DAY);
+  const md = (e) => new Date(`${e}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).toLowerCase();
+  const inDays = (e) => { const n = daysTo(e); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; };
+  // Days are calendar days in their time zone, the same as the streak's (Ethan, 2026-11-24: "fix that").
+  const dayOf = (t) => studyDay(t, d.tz || 'America/New_York');
+  const when = (t) => { if (!t) return 'not studied yet'; const ago = d.today ? -daysTo(dayOf(t)) : 0; return ago < 1 ? 'studied today' : ago === 1 ? 'studied yesterday' : `studied ${ago} days ago`; };
+  // When nothing is due: the next day cards come back, and how many.
+  const back = (e) => { const n = daysTo(e); return n <= 1 ? 'tomorrow' : n < 7 ? `in ${n} days` : `on ${md(e)}`; };
+  const soonest = sets.map((p) => p.next).filter(Boolean).sort()[0];
+  const soonN = soonest ? sets.filter((p) => p.next === soonest).reduce((a, p) => a + (p.nextN || 0), 0) : 0;
+  const due = sets.reduce((a, p) => a + (p.due ?? p.n), 0), cardsAll = sets.reduce((a, p) => a + p.n, 0), known = sets.reduce((a, p) => a + (p.known || 0), 0);
+  const top = [...sets].sort((a, b) => (b.due ?? b.n) - (a.due ?? a.n))[0];
+  const next = sets.filter((p) => p.exam && daysTo(p.exam) >= 0).sort((a, b) => a.exam.localeCompare(b.exam))[0];
+  // The streak (src/studysync.js streakOf): a fourth tile, hidden on this device with "hide my streak".
+  const sk = d.streak || { n: 0, week: [] };
+  const wk = sk.week.map((on, k) => { const t = new Date(Date.parse(`${d.today || '2026-01-01'}T12:00:00Z`) - (6 - k) * DAY); return `<span class="${on ? 'on' : ''}">${'smtwtfs'[t.getUTCDay()]}</span>`; }).join('');
+  const streakTile = sk.n ? `<button class="stat skt" type="button" id="streakBtn" aria-haspopup="dialog" hidden><b>${sk.n} <small>day${sk.n === 1 ? '' : 's'} in a row</small></b><div class="wk" aria-hidden="true">${wk}</div><span>${sk.today ? 'you studied today' : 'study any set today to keep it going'}</span></button>` : '';
+  const streakDlg = sk.n ? `<dialog class="dlg" id="streakDlg" aria-labelledby="skH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="skH">${sk.n} day streak</h2>
+<p>${sk.n >= 30 ? '30 days or more. that is a real habit. ' : sk.n >= 7 ? 'a week straight. nice. ' : ''}${sk.today ? 'you studied today. see you tomorrow.' : 'study any set today to keep it going.'}</p>
+<div class="wk">${wk}</div>
+<p>${sk.froze ? 'you missed a day and your free freeze covered it. it comes back after 7 more days of studying.' : 'miss a day and a free freeze covers it, once a week.'}</p>
+<button class="link" type="button" id="streakOff">hide my streak</button></dialog>` : '';
+  const today = sets.length ? `<div class="today">
+<div class="stat"><b>${due}</b><span>${due ? `card${due === 1 ? '' : 's'} to study today, about ${Math.max(1, Math.round(due / 3))} minutes${top ? `. first up: ${esc(top.title.toLowerCase())}` : ''}` : `nothing due. you're caught up.${soonest ? ` ${soonN} card${soonN === 1 ? '' : 's'} come${soonN === 1 ? 's' : ''} back ${back(soonest)}.` : ''}`}</span>${due && top ? `<a class="b1 sm" href="${esc(go(top))}">start studying</a>` : ''}</div>
+<div class="stat"><b>${known} <small>of ${cardsAll}</small></b><span>cards known across your sets</span><div class="meter"><i style="width:${pct(known, cardsAll)}%"></i></div></div>
+${next ? `<div class="stat"><b>${next.ready ?? 0}% <small>ready</small></b><span>${esc(next.title.toLowerCase())} exam ${inDays(next.exam)}${daysTo(next.exam) <= 3 ? '. crunch mode is on: weakest cards first' : ''}</span><div class="meter"><i style="width:${next.ready ?? 0}%"></i></div></div>` : '<div class="stat"><b>no exam <small>yet</small></b><span>set an exam date on a set and cramdeck paces you to it, then shows how ready you are</span></div>'}
+${streakTile}</div>` : '';
+  const tile = (p, i) => `<article class="set" data-i="${i}" data-due="${p.due ?? p.n}" data-name="${esc(p.title.toLowerCase())}"><div class="head"><a class="tt" href="${esc(p.url)}">${esc(p.title)}</a><span class="pct">${pct(p.known || 0, p.n)}%</span></div>
+<div class="meter"><i style="width:${pct(p.known || 0, p.n)}%"></i></div>
+<div class="meta"><span>${p.known || 0} of ${p.n} known</span>${p.dueNow != null ? `<span>${p.dueNow} due</span>${p.newN > 0 ? `<span>${p.newN} new</span>` : ''}` : p.due != null ? `<span>${p.due} due</span>` : ''}</div>
+<div class="sub">${when(p.studied)}${!p.due && p.next ? ` · next ${back(p.next)}` : ''}${p.exam && daysTo(p.exam) >= 0 ? ` · exam ${md(p.exam)}, about ${p.ready ?? 0}% ready` : ''}</div>
+<div class="row"><a class="b1 sm" href="${esc(go(p))}">study</a><span class="gap"></span><button class="more" type="button" data-more="${esc(p.id)}" aria-label="more for ${esc(p.title)}">···</button></div></article>`;
+  return `${head(`${d.name ? `${d.name}'s` : 'your'} study sets`)}
+<style>${UI_CSS}
+.mk{margin:0 0 .5rem}.planl{font-size:.875rem;color:var(--muted);margin:0 0 1.4rem;text-align:center}
+@media (min-width:760px){.mk,.planl{display:none}}
+.today{display:grid;gap:.75rem;grid-template-columns:1fr;margin:.2rem 0 .4rem}@media (min-width:760px){.today{grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))}}
+.stat .b1{margin-top:auto;align-self:stretch;white-space:normal;text-align:center;line-height:1.25;padding:.55rem 1rem;max-width:100%}
+.skt{cursor:pointer}.skt:hover{outline:1.5px solid var(--line2)}
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.3rem;width:100%;max-width:16rem;margin:.1rem 0}.wk span{display:grid;place-items:center;width:100%;max-width:2rem;aspect-ratio:1;justify-self:center;border-radius:50%;border:1.5px solid var(--line2);font-size:.8125rem;font-weight:650;color:var(--muted)}.wk .on{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
+dialog .wk{margin:.2rem 0 .8rem}dialog .wk span{max-width:2.4rem}
+.sethead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;margin:1.8rem 0 .8rem}.sethead .sec{margin:0}
+.sort{display:flex;gap:.4rem;flex-wrap:wrap}#find{margin:0 0 .8rem}
+.sets{display:grid;gap:.8rem;grid-template-columns:1fr}@media (min-width:560px){.sets{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (min-width:1100px){.sets{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.set{border:1.5px solid var(--line2);border-radius:1.1rem;padding:1.1rem 1.15rem .9rem;background:var(--card);display:flex;flex-direction:column;gap:.55rem;transition:border-color .15s,transform .15s}
+.set:hover{border-color:var(--ink);transform:translateY(-2px)}
+/* The whole tile opens the set page (Ethan, 2026-11-24: "i should be able to click on a set and have it bring me to the set page"); study and the menu sit above it. */
+.set{position:relative;cursor:pointer}.set .tt::after{content:"";position:absolute;inset:0;border-radius:inherit}.set .row .b1,.set .more{position:relative;z-index:1}.newt{cursor:pointer}
+.set .head{display:flex;align-items:baseline;justify-content:space-between;gap:.8rem}.set .tt{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.25rem;letter-spacing:-.01em;line-height:1.2;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}.set .tt:hover{text-decoration:underline}
+.set .pct{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.25rem;color:var(--muted)}
+.set .meta{display:flex;gap:1rem;font-size:.875rem;font-weight:600}.set .sub{color:var(--muted);font-size:.8125rem}
+.set .row{display:flex;align-items:center;gap:.6rem;margin-top:auto;padding-top:.3rem}.set .gap{flex:1}
+.more{width:2.75rem;height:2.75rem;border-radius:50%;border:0;background:none;color:var(--ink);font-size:1.2rem;font-weight:700;letter-spacing:.05em;cursor:pointer}.more:hover{background:var(--soft)}
+.newt{border-style:dashed;justify-content:center;align-items:center;text-align:center;min-height:9rem;color:var(--ink);text-decoration:none}.newt b{font-weight:650}.newt span{color:var(--muted);font-size:.875rem}.newt:hover{transform:none}
+.menu{display:grid;gap:.5rem}.menu form{margin:0}.menu .b2{width:100%}.menu .bad{color:var(--bad);border-color:var(--bad)}
+.opts{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem}.opts label{cursor:pointer}.opts input{position:absolute;opacity:0}.opts span{display:flex;align-items:center;min-height:2.25rem;border:1.5px solid var(--line2);border-radius:99px;padding:0 .95rem;font-weight:600;font-size:.875rem}
+.opts input:checked+span{border-color:var(--ink);background:var(--hl-soft)}.opts input:focus-visible+span{outline:2px solid var(--ink)}
+.dlgrow{display:flex;gap:.6rem;flex-wrap:wrap}
+</style></head><body class="frame w-app has-tabs">
+${band({ signed: true, active: 'sets', me: meOf(d), h1: `${d.name ? `${esc(d.name.toLowerCase())}'s` : 'your'} study sets` })}
+<main id="main" class="sheet"><div class="in">
+<a class="b2 full mk" href="/study/new">+ make a set yourself</a>
+${today}
+${sets.length ? `<div class="sethead"><h2 class="sec">your sets</h2><div class="sort" role="group" aria-label="sort your sets"><button class="chip" type="button" data-sort="due" aria-pressed="true">due first</button><button class="chip" type="button" data-sort="new" aria-pressed="false">newest</button><button class="chip" type="button" data-sort="name" aria-pressed="false">name</button></div></div>
+${sets.length > 6 ? '<input type="search" id="find" placeholder="search your sets" aria-label="search your sets">' : ''}
+<div class="sets" id="grid">${sets.map(tile).join('\n')}
+<a class="set newt" href="/study/new"><b>+ new set</b><span>type cards, paste a list or upload a file</span></a></div>`
+    : `<div class="empty-s">${MASCOT}<h3>make your first set</h3><p>type cards one by one, paste a list from your notes or another app${d.google ? '' : ', or ask dimpy'}.</p><div class="dlgrow"><a class="b1" href="/study/new">make a set</a><a class="b2" href="/study/new?paste=1">paste a list</a></div></div>`}
+<p class="fine" id="streakOn" hidden>your streak is hidden. <button class="link" type="button" id="streakShow">show it</button></p>
+</div>${foot()}</main>
+${tabs('sets')}
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+${streakDlg}
+<dialog class="dlg" id="moreDlg" aria-labelledby="moreH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="moreH"></h2>
+<div class="menu" id="menuMain"><a class="b2" id="mOpen">open the set</a><button class="b2" type="button" id="mShare">share a link</button><a class="b2" id="mEdit">edit cards</a><button class="b2 bad" type="button" id="mDel">delete</button></div>
+<div class="menu" id="menuDel" hidden><p>delete this set and its progress? this can't be undone.</p><form method="post" action="/study" id="delForm">${hidden(u, 'delete')}<button class="b1 full">delete it</button></form><button class="b2" type="button" data-close>cancel</button></div></dialog>
+<dialog class="dlg" id="shareDlg" aria-labelledby="shareH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="shareH">share</h2>
+<form method="post" action="/study">${hidden(u, 'share', '', '/me')}<div class="opts">${[[1, '1 day'], [7, '7 days'], [30, '30 days'], [0, 'no end date']].map(([n, l]) => `<label><input type="radio" name="days" value="${n}"${n === 7 ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+<button class="b1 full">make the link</button></form></dialog>
+<script type="application/json" id="sets">${data(sets.map((p) => ({ id: p.id, title: p.title, open: p.url })))}</script>
+<script nonce="${nonce}">
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+${FRAME_JS}
+holdFor(${data(u.split('.')[0])});
+// Account settings (src/studysync.js setPrefs): sort order and a hidden streak follow the student to any device.
+const PREFS=${data(d.prefs || {})},pref=(b)=>fetch('/prefs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},...b})}).catch(()=>{});
+// A Google account has no time zone from Dimpy: the browser says which, so the study day ends at their midnight.
+${d.google ? "try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;if(z&&z!==PREFS.tz)pref({tz:z})}catch(e){}" : ""}
+const $=(x)=>document.getElementById(x),SETS=JSON.parse($('sets').textContent);
+// Sort and search the grid on this page; the newest set is first in the list the page came with.
+const grid=$('grid');function order(by){if(!grid)return;const t=[...grid.querySelectorAll('article.set')],n=grid.querySelector('.newt');
+t.sort((a,b)=>by==='name'?a.dataset.name.localeCompare(b.dataset.name):by==='new'?a.dataset.i-b.dataset.i:(b.dataset.due-a.dataset.due)||(a.dataset.i-b.dataset.i)).forEach((x)=>grid.insertBefore(x,n));
+document.querySelectorAll('[data-sort]').forEach((b)=>b.setAttribute('aria-pressed',String(b.dataset.sort===by)))}
+document.querySelectorAll('[data-sort]').forEach((b)=>{b.onclick=()=>{order(b.dataset.sort);PREFS.sort=b.dataset.sort;pref({sort:b.dataset.sort})}});order(PREFS.sort||'due');
+if($('find'))$('find').oninput=()=>{const q=$('find').value.trim().toLowerCase();grid.querySelectorAll('article.set').forEach((x)=>{x.hidden=Boolean(q)&&!x.dataset.name.includes(q)})};
+// The "..." menu of a set: open, share, edit, delete (delete asks first).
+let cur=null;document.querySelectorAll('[data-more]').forEach((b)=>{b.onclick=()=>{cur=SETS.find((s)=>s.id===b.dataset.more);$('moreH').textContent=cur.title;$('mOpen').href=cur.open;$('mEdit').href='/study/edit/'+cur.id;
+$('menuMain').hidden=false;$('menuDel').hidden=true;$('delForm').querySelector('[name=v]').value='cards:'+cur.id;$('moreDlg').showModal()}});
+$('mDel').onclick=()=>{$('menuMain').hidden=true;$('menuDel').hidden=false};
+$('mShare').onclick=()=>{$('moreDlg').close();$('shareH').textContent='share '+cur.title;$('shareDlg').querySelector('[name=v]').value='cards:'+cur.id;$('shareDlg').showModal()};
+// The streak: shown unless hidden on this device; the tile opens its details.
+const sOff=()=>PREFS.streakOff===true;function streakView(){const b=$('streakBtn');if(!b)return;b.hidden=sOff();$('streakOn').hidden=!sOff()}
+if($('streakBtn')){streakView();$('streakBtn').onclick=()=>$('streakDlg').showModal();
+$('streakOff').onclick=()=>{PREFS.streakOff=true;pref({streakOff:true});$('streakDlg').close();streakView()};$('streakShow').onclick=()=>{PREFS.streakOff=false;pref({streakOff:false});streakView()}}
+// Community decks studied on this browser before signing in (each kept as dimpy-cards-<id>-d by the set page; a
+// share-link deck goes in only from its set page's "save to my sets"): each goes to /merge in its own request and
+// becomes one of their sets, with its progress. A deck that went in is removed from the browser; one that did not
+// stays and is sent again on the next visit, when the connection comes back, or from "try again". Sending one twice lands on the same set (src/studysync.js mergeGuest).
+async function guestUp(){if(guestUp.on)return;guestUp.on=1;let n=0,full=0,bad=0;const slow=setTimeout(()=>toast('saving your progress to your account...',60000),1000);
+for(const kd of Object.keys(localStorage).filter((k)=>/^dimpy-cards-[0-9a-f]{12}-d$/.test(k))){const K=kd.slice(0,-2);
+try{const d=JSON.parse(localStorage.getItem(kd)),r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},src:K.slice(12),title:d.title,cards:d.cards,prog:JSON.parse(localStorage.getItem(K)||'{}'),exam:localStorage.getItem(K+'-exam')||undefined})}),j=r.ok?await r.json():null;
+if(j&&j.ok){n++;Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k))}else if(j&&j.why==='full')full++;else bad++}catch(e){bad++}}
+clearTimeout(slow);guestUp.on=0;if(n)return location.replace('/study?why=merged');
+if(full)toast('your account has 40 sets, so a deck from this device was not added. delete a set, then open this page again.',8000);
+else if(bad)toast("couldn't save your progress to your account yet. it is still on this device.",8000,'try again',guestUp)}
+guestUp();addEventListener('online',guestUp);
+</script>
+</body></html>`;
+}
+
+// You (/me): the profile shown on published decks, the plan, shared links, appearance, log out and deleting the account.
+export function meHtml(d, u, nonce = '') {
+  const shares = d.shares || [];
+  return `${head('you · cramdeck')}
+<style>${UI_CSS}
+.box{border:1.5px solid var(--line2);border-radius:1.1rem;background:var(--card);padding:1.1rem 1.2rem;margin:0 0 .8rem}.box h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.25rem;margin:0 0 .35rem}
+.box p{margin:.2rem 0;color:var(--ink2);line-height:1.45}.box .fine{margin:.5rem 0 0;font-size:.875rem}
+.prow{display:flex;align-items:center;gap:1rem}.prow .pfp{width:3.4rem;height:3.4rem;font-size:1.3rem}.prow b{font-size:1.125rem}.prow .gap{flex:1}
+#profile{margin-top:1rem;display:grid;gap:.7rem}#profile label{font-size:.875rem;font-weight:650}
+.file{font-size:.875rem;font-weight:650;color:var(--ink);cursor:pointer;text-decoration:underline}.file input{position:absolute;opacity:0;width:1px;height:1px}
+.share{display:flex;align-items:center;gap:.8rem;border-top:1px solid var(--line);padding:.7rem 0}.share:first-of-type{border-top:0}.share>div{flex:1;min-width:0}.share b{display:block;overflow-wrap:anywhere}.share small{color:var(--muted);font-size:.8125rem}.share form{margin:0}
+.rowb{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.6rem}.rowb form{margin:0}.gone{font-size:.875rem;color:var(--ink2);line-height:1.45}.gone label{display:block;margin:.2rem 0 .6rem}
+</style></head><body class="frame w-study has-tabs">
+${band({ signed: true, active: 'you', me: meOf(d), h1: 'you' })}
+<main id="main" class="sheet"><div class="in">
+${d.profile ? `<section class="box"><h2>profile</h2><div class="prow">${pfp(d.profile.name, d.profile.pic)}<div><b>${esc(d.profile.name)}</b></div></div>
+<button class="b2 sm" type="button" id="meBtn" style="margin-top:.8rem">edit profile</button>
+<form id="profile" method="post" action="/study" hidden>${hidden(u, 'profile', '', '/me')}
+<div class="prow"><span id="picShow">${pfp(d.profile.name, d.profile.pic)}</span><div><label class="file">choose a picture<input type="file" id="picFile" accept="image/*"></label>${d.profile.pic ? '<br><label class="fine"><input type="checkbox" id="picNone"> remove my picture</label>' : ''}</div></div>
+<input type="hidden" name="pic" id="pic" value=""><label for="pname">your name</label><input type="text" id="pname" name="name" value="${esc(d.profile.name)}" maxlength="30" required>
+<div class="rowb"><button class="b1 sm">save profile</button><button class="link" type="button" id="meCancel">cancel</button></div></form></section>` : ''}
+${d.google ? '' : `<section class="box"><h2>your plan</h2><p>${planLine(d)}</p></section>`}
+<section class="box"><h2>shared links</h2>${shares.length ? shares.map((s) => `<div class="share"><div><b>${esc(s.title)}</b><small>${s.until ? `works until ${new Date(s.until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase()}` : 'no end date'}</small></div>
+<button class="b1 sm" type="button" data-copy="${esc(s.url)}">copy link</button><form method="post" action="/study">${hidden(u, 'unshare', s.sh, '/me')}<button class="link">stop sharing</button></form></div>`).join('\n') : '<p class="fine">none yet. to share a set, open the menu on it on your sets page.</p>'}</section>
+<p class="fine" id="streakOn" hidden>your streak is hidden. <button class="link" type="button" id="streakShow">show it</button></p>
+<section class="box"><h2>account</h2><div class="rowb"><form method="post" action="/logout"><button class="b2 sm">log out</button></form><a class="chip" href="/privacy">privacy</a><a class="chip" href="/terms">terms</a></div>
+${d.google ? `<form class="gone" method="post" action="/study" style="margin-top:1rem">${hidden(u, 'delete_account')}<label><input type="checkbox" name="sure" value="yes" required> delete my cramdeck account and every set in it. this can't be undone.</label><button class="b2 sm" style="color:var(--bad);border-color:var(--bad)">delete my account</button></form>` : '<p>to delete your account, text dimpy "delete my account".</p>'}</section>
+</div>${foot()}</main>
+${tabs('you')}
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script nonce="${nonce}">
+${FRAME_JS}
+// Account settings (src/studysync.js setPrefs): sort order and a hidden streak follow the student to any device.
+const PREFS=${data(d.prefs || {})},pref=(b)=>fetch('/prefs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},...b})}).catch(()=>{});
+const $=(x)=>document.getElementById(x);
+document.querySelectorAll('[data-copy]').forEach((b)=>{b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast('link copied')}catch(e){prompt('copy this link',b.dataset.copy)}}});
+if(PREFS.streakOff){$('streakOn').hidden=false;$('streakShow').onclick=()=>{pref({streakOff:false});$('streakOn').hidden=true;toast('streak shown on your sets')}}
+const prof=$('profile');if(prof){$('meBtn').onclick=()=>{prof.hidden=false;$('meBtn').hidden=true;$('pname').focus()};$('meCancel').onclick=()=>{prof.hidden=true;$('meBtn').hidden=false};
+if($('picNone'))$('picNone').onchange=(e)=>{$('pic').value=e.target.checked?'none':''};
+$('picFile').onchange=()=>{const f=$('picFile').files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=128;const k=Math.min(img.width,img.height);c.getContext('2d').drawImage(img,(img.width-k)/2,(img.height-k)/2,k,k,0,0,128,128);
+let q=.85,v=c.toDataURL('image/jpeg',q);while(v.length>23000&&q>.3){q-=.15;v=c.toDataURL('image/jpeg',q)}$('pic').value=v;$('picShow').innerHTML='<img class="pfp" alt="">';$('picShow').firstChild.src=v;URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)}}
+</script>
+</body></html>`;
+}
+
+// The editor (/study/new, /study/edit/<id>): a focus page with no bars, a close button and save. Card by card, or a
+// pasted list (and a file upload) with a preview of what it makes; both save the same set. back: where save returns to.
+export function editorHtml(d, u, nonce = '', set = null, back = '') {
+  return `${head(set ? `edit ${set.title}` : 'new set')}
+<style>${UI_CSS}
+body.focus{background:var(--paper)}
+.fbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:.8rem;max-width:46rem;margin:0 auto;padding:max(.7rem,env(safe-area-inset-top)) 1.25rem .7rem;background:var(--paper)}
+.fbar b{flex:1;font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.25rem}
+.xbtn{display:grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:50%;background:var(--soft);color:var(--ink);text-decoration:none;font-size:1.4rem;line-height:1}
+main{max-width:46rem;margin:0 auto;padding:.4rem 1.25rem max(2rem,env(safe-area-inset-bottom));width:100%}
+label.lbl{display:block;font-size:.875rem;font-weight:650;margin:0 0 .35rem}.title{font-size:1.125rem!important;font-weight:650;margin:0 0 1rem}
+.seg{display:flex;background:var(--soft);border-radius:99px;padding:.25rem;margin:0 0 1rem;max-width:22rem}.seg button{flex:1;border:0;background:none;min-height:2.5rem;border-radius:99px;font:inherit;font-weight:650;font-size:.875rem;color:var(--muted);cursor:pointer}.seg button[aria-pressed=true]{background:var(--btn);color:var(--btn-ink)}
+.cards{display:grid;gap:.6rem;counter-reset:c}
+.cardrow{display:grid;grid-template-columns:1.6rem 1fr auto;gap:.5rem;align-items:start;counter-increment:c}
+.cardrow::before{content:counter(c);font-size:.8125rem;color:var(--muted);padding-top:.8rem;text-align:right}
+.cardrow .two{display:grid;gap:.4rem;grid-template-columns:1fr}@media (min-width:560px){.cardrow .two{grid-template-columns:1fr 1.6fr}}
+.cardrow textarea{min-height:2.9rem;resize:vertical}
+.x{border:0;background:none;color:var(--muted);font-size:1.3rem;line-height:1;width:2.75rem;height:2.75rem;cursor:pointer}
+.bar2{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;justify-content:space-between;margin-top:1rem}
+.add{border:2px dashed var(--ink);background:none;border-radius:.8rem;min-height:2.75rem;padding:0 1.1rem;color:var(--ink);font:inherit;font-weight:650;cursor:pointer}
+.file{font-size:.875rem;font-weight:650;color:var(--ink);cursor:pointer;text-decoration:underline}.file input{position:absolute;opacity:0;width:1px;height:1px}
+#pasteText{min-height:13rem}.sep{margin:.45rem 0 0;font-size:.875rem;color:var(--muted)}
+#prev b{display:block;font-size:.875rem;margin:.8rem 0 .4rem}#prev .pv{display:grid;grid-template-columns:1fr 1.6fr;gap:.4rem .8rem;font-size:.875rem;border:1.5px solid var(--line2);border-radius:.8rem;padding:.6rem .8rem;background:var(--card)}#prev .pv span{overflow-wrap:anywhere}#prev .pv span:nth-child(odd){font-weight:650}#prev small{color:var(--muted);font-size:.8125rem}
+</style></head><body class="focus">
+<form id="editor" method="post" action="/study">${hidden(u, set ? 'cards_edit' : 'cards_new', set ? set.id : '', back)}<input type="hidden" name="cards" id="cardsJson">
+<header class="fbar"><a class="xbtn" href="${esc(back || '/study')}" aria-label="close without saving">×</a><b>${set ? 'edit set' : 'new set'}</b><button class="b1 sm" id="saveBtn">save set</button></header>
+<main id="main">
+<label class="lbl" for="title">set name</label><input type="text" class="title" name="title" id="title" placeholder="like bio ch 3" maxlength="80" required>
+<div class="seg" role="group" aria-label="how to add cards"><button type="button" id="toRows" aria-pressed="true">card by card</button><button type="button" id="toPaste" aria-pressed="false">paste a list</button></div>
+<div id="rows"><div class="cards" id="cardList"></div><div class="bar2"><button class="add" type="button" id="addCard">+ add card</button></div></div>
+<div id="paste" hidden><label class="lbl" for="pasteText">one card a line</label><textarea id="pasteText" placeholder="term - definition. quizlet, knowt and anki exports work."></textarea><div id="prev" aria-live="polite"></div>
+<div class="bar2"><label class="file">upload a file<input type="file" id="file" accept=".txt,.csv,.tsv,text/plain,text/csv,text/tab-separated-values"></label></div></div>
+</main></form>
+<script type="application/json" id="set">${data(set ? { title: set.title, cards: set.cards || [] } : null)}</script>
+<script nonce="${nonce}">
+const $=(x)=>document.getElementById(x),SET=JSON.parse($('set').textContent),list=$('cardList');
+function row(front,back){const r=document.createElement('div');r.className='cardrow';r.innerHTML='<div class="two"><textarea rows="1" maxlength="300" placeholder="term" aria-label="term"></textarea><textarea rows="1" maxlength="600" placeholder="definition" aria-label="definition"></textarea></div><button type="button" class="x" aria-label="delete card">×</button>';
+const [a,b]=r.querySelectorAll('textarea');a.value=front||'';b.value=back||'';r.querySelector('.x').onclick=()=>{r.remove();if(!list.children.length)row()};
+b.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&!e.shiftKey&&r===list.lastElementChild){e.preventDefault();row().querySelector('textarea').focus()}});list.append(r);return r}
+// The server's own parser (src/cards.js parseCards), every card (the preview says when it is over 300).
+${PARSE_JS}
+function parse(text){return parseCards(text,1e9).map((c)=>[c.front,c.back])}
+function rowsNow(){return[...list.children].map((r)=>[...r.querySelectorAll('textarea')].map((t)=>t.value.trim())).filter(([a,b])=>a&&b)}
+const pasting=()=>!$('paste').hidden;
+function mode(p){$('rows').hidden=p;$('paste').hidden=!p;$('toRows').setAttribute('aria-pressed',String(!p));$('toPaste').setAttribute('aria-pressed',String(p));if(p)preview();else $('saveBtn').textContent='save set'}
+// The paste preview: how many cards the list makes and the first three, before saving.
+function preview(){const t=$('pasteText').value,p=parse(t),lines=t.split(/\\r?\\n/).filter((l)=>l.trim()&&!/^#[a-z ]+:\\S/.test(l.trim())).length,skip=lines-p.length,box=$('prev');box.innerHTML='';if(!lines){$('saveBtn').textContent='save set';return}
+const b=document.createElement('b');b.textContent=p.length+' card'+(p.length===1?'':'s')+' found'+(skip?', '+skip+' line'+(skip===1?'':'s')+' skipped (no term and definition)':'')+(p.length>300?'. a set holds 300, so the first 300 are saved':'');box.append(b);
+if(p.length){const g=document.createElement('div');g.className='pv';p.slice(0,3).forEach(([a,c])=>{const x=document.createElement('span'),y=document.createElement('span');x.textContent=a;y.textContent=c;g.append(x,y)});box.append(g);if(p.length>3){const m=document.createElement('small');m.textContent='and '+(p.length-3)+' more';box.append(m)}}
+const n=Math.min(p.length,300);$('saveBtn').textContent=n?'save '+n+' card'+(n===1?'':'s'):'save set'}
+$('pasteText').addEventListener('input',preview);
+$('toPaste').onclick=()=>{if(pasting())return;$('pasteText').value=rowsNow().map(([a,b])=>a+'\\t'+b).join('\\n');mode(true);$('pasteText').focus()};
+$('toRows').onclick=()=>{if(!pasting())return;const p=parse($('pasteText').value);list.innerHTML='';(p.length?p:[['','']]).forEach(([a,b])=>row(a,b));mode(false)};
+$('addCard').onclick=()=>row().querySelector('textarea').focus();
+$('file').onchange=()=>{const x=$('file').files[0];if(!x)return;if(x.size>2e6){alert('that file is too big. split it into smaller sets.');return}const r=new FileReader();r.onload=()=>{$('pasteText').value=String(r.result);preview();if(!$('title').value)$('title').value=x.name.replace(/[.][^.]+$/,'').slice(0,80)};r.readAsText(x)};
+$('editor').onsubmit=(e)=>{const cards=(pasting()?parse($('pasteText').value):rowsNow()).slice(0,300).map(([front,back])=>({front,back}));if(!cards.length){e.preventDefault();alert('add at least one card with both a term and a definition.');return}$('cardsJson').value=JSON.stringify(cards)};
+$('title').value=SET?SET.title:'';(SET&&SET.cards.length?SET.cards:[{},{},{}]).forEach((c)=>row(c.front,c.back));
+if(new URLSearchParams(location.search).get('paste'))mode(true);(SET?list.querySelector('textarea'):$('title')).focus();
+</script>
+</body></html>`;
+}
+
+// cramdeck.fyi before launch (src/soon.js): the name, one line and "coming soon", nothing else (Ethan, 2026-11-23:
+// "Lets push out a coming soon page", then "give less info"). No sign-in and no legal links.
+export function soonHtml(env) {
+  const home = env.PUBLIC_URL ? esc(env.PUBLIC_URL.replace(/\/$/, '')) : '';
+  const origin = home || 'https://cramdeck.fyi';
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>cramdeck, coming soon</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)">
+<meta name="description" content="cramdeck, flashcards from dimpy labs. coming soon.">${home ? `<link rel="canonical" href="${home}/">` : ''}<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180"><meta property="og:type" content="website"><meta property="og:title" content="cramdeck"><meta property="og:description" content="know it by exam day. coming soon."><meta property="og:url" content="${origin}/"><meta property="og:image" content="${origin}/og-image.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="cramdeck — know it by exam day."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="cramdeck"><meta name="twitter:description" content="know it by exam day. coming soon."><meta name="twitter:image" content="${origin}/og-image.png"><meta name="twitter:image:alt" content="cramdeck — know it by exam day.">
+<style>${PAGE_CSS}
+${CRAM_CSS}
+${FOOT_CSS}
+.top{padding-bottom:3.2rem}.top .brand{font-size:1.5rem;margin:0 auto;justify-content:center}.top .brand .cmark{width:2.3rem;height:2.3rem}
+.sheet{display:grid;place-items:center;text-align:center}
+.hero{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:2.5rem;line-height:1.02;letter-spacing:-.03em;margin:0 0 1.4rem;text-wrap:balance}
+.soon{display:inline-block;border-radius:99px;background:var(--hl-soft);border:1.5px solid var(--ink);font-weight:650;font-size:1.05rem;padding:.6rem 1.2rem;margin:0}
+@media (min-width:860px){.hero{font-size:3.5rem}}
+</style></head><body>
+<div class="top">${CRAM_BRAND}</div>
+<div class="sheet"><div class="in"><h1 class="hero">know it by exam day.</h1><p class="soon">coming soon</p></div></div>
+${foot(false)}
+</body></html>`;
+}
