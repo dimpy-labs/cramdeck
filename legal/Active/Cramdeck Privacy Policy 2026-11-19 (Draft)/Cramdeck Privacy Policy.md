@@ -36,8 +36,11 @@ sets: making a 41st deletes the oldest. You make sets on your study page, or Dim
 on your own device. The file is never sent to us. We store only the cards you save.
 
 **AI apps you connect:** you can connect an app such as Claude or ChatGPT to your account. A Cramdeck page asks you
-first. Once you allow it, the app can list your sets, read their cards, make new sets and add cards to a set. It cannot
-delete anything. We keep the app's name, when you connected it and last used it, and one-way codes of the keys it uses.
+first. Once you allow it, the app can list your sets, read their cards and your progress on them, make sets and add
+cards, set exam dates, make and stop share links, publish a set to the community or take it down, search, read and save
+community decks, and see your crews (with the names of the people in them), make a crew, add your sets to it and set its
+exam date. It cannot delete your sets or crews. An app you connected before the app could do all this can only list your
+sets, read their cards, make sets and add cards until you connect it again. We keep the app's name, when you connected it and last used it, and one-way codes of the keys it uses.
 What the app's company does with what it reads is covered by its own privacy policy. You can disconnect it on your
 "you" page at any time.
 
@@ -51,7 +54,7 @@ device, with the id of the account it belongs to. With it we keep the hours you 
 is hidden), so they follow you to another device. With
 a Clerk or Google account we also keep your time zone, as your browser reports it, so your study day ends at your midnight.
 
-**Your profile:** a display name (your first name until you change it) and, if you add one, a small picture. Your
+**Your profile:** a display name (your first name until you change it) and, if you add one, a small picture (your own or one of ours). Your
 browser shrinks the picture to 128 by 128 pixels before it is sent. Both show on decks you publish.
 
 **The Cramdeck community, if you publish:** when you publish a set, its title, the subject you give it, its cards, your
@@ -61,7 +64,7 @@ keep which account did it, so each account counts once; that record is deleted w
 three accounts report is hidden until we look at it. Do not put anything private in a set you publish.
 
 **Crews, if you join one:** a crew is a private study group or class. Its members see each other's display name and
-picture, the decks members add to it (a copy of the set's cards as they were when added) and the crew's exam date.
+picture, the decks members add to it (a copy of the set's cards as they were when added) and the crew's exam date. A member who connects an AI app lets that app see all of this too.
 People outside the crew see none of it. If you text Dimpy, Dimpy may text you when someone adds a deck to your crew: once a day at most, between
 9 a.m. and 9 p.m. your time, and never if you have turned check-ins off.
 

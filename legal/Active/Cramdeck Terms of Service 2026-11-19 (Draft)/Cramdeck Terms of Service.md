@@ -39,8 +39,10 @@ study the set, so share only what you are fine with them seeing. If they are sig
 account as a copy, and that copy stays theirs after the link ends. Only put in a set content you made or have the right
 to use.
 
-**Connected AI apps.** If you connect an app such as Claude or ChatGPT, you let it read your sets and add to them for
-you. What it adds is part of your sets, and the same rules apply to it. Cards an AI writes can be wrong, so check them.
+**Connected AI apps.** If you connect an app such as Claude or ChatGPT, you let it act for you: read your sets and
+progress, add to your sets, set exam dates, share or publish them, use the community and see, make and fill crews. What
+it does is your doing, and the same rules apply to it. Ask it to share or publish only what you mean others to see. Cards
+an AI writes can be wrong, so check them.
 
 **Publishing to the community.** When you publish a set, you let us show it, with your display name and picture, to
 anyone on the web, including through search engines, and you let other students study it and save their own copies, which stay theirs even

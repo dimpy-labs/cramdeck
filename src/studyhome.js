@@ -7,6 +7,7 @@
 // Three pages: Sets (/study) has today's numbers, the streak and a grid of sets, each with "study"
 // and a "..." menu (open, share, edit, delete). You (/me): profile, plan, shared links, log out, delete. The editor
 // (/study/new, /study/edit/<id>): a focus page with no bars, card by card or a pasted list with a preview.
+import { AVATARS } from './avatars.js';
 import { PAGE_CSS, MASCOT, MASCOT_CSS, CRAM_CSS, CRAM_BRAND, PARSE_JS } from './cards.js';
 import { VENDOR } from './vendor.js';
 import { connectSteps, STEPS_CSS } from './connect.js';
@@ -171,7 +172,7 @@ export function meHtml(d, u, nonce = '') {
 .box{border:1.5px solid var(--line2);border-radius:1.1rem;background:var(--card);padding:1.1rem 1.2rem;margin:0 0 .8rem}.box h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.25rem;margin:0 0 .35rem}
 .box p{margin:.2rem 0;color:var(--ink2);line-height:1.45}.box code{overflow-wrap:anywhere;font-size:.9375rem}${STEPS_CSS}.box .share{margin-top:.6rem}.box .fine{margin:.5rem 0 0;font-size:.875rem}
 .prow{display:flex;align-items:center;gap:1rem}.prow .pfp{width:3.4rem;height:3.4rem;font-size:1.3rem}.prow b{font-size:1.125rem}.prow .gap{flex:1}
-#profile{margin-top:1rem;display:grid;gap:.7rem}#profile label{font-size:.875rem;font-weight:650}
+#profile{margin-top:1rem;display:grid;gap:.7rem}.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(3rem,1fr));gap:.4rem}.pick{border:2px solid transparent;border-radius:50%;padding:2px;background:none;cursor:pointer}.pick img{display:block;width:100%;border-radius:50%}.pick[aria-pressed=true]{border-color:var(--ink)}#profile label{font-size:.875rem;font-weight:650}
 .file{font-size:.875rem;font-weight:650;color:var(--ink);cursor:pointer;text-decoration:underline}.file input{position:absolute;opacity:0;width:1px;height:1px}
 .share{display:flex;align-items:center;gap:.8rem;border-top:1px solid var(--line);padding:.7rem 0}.share:first-of-type{border-top:0}.share>div{flex:1;min-width:0}.share b{display:block;overflow-wrap:anywhere}.share small{color:var(--muted);font-size:.8125rem}.share form{margin:0}
 .rowb{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.6rem}.rowb form{margin:0}.gone{font-size:.875rem;color:var(--ink2);line-height:1.45}.gone label{display:block;margin:.2rem 0 .6rem}
@@ -182,6 +183,7 @@ ${d.profile ? `<section class="box"><h2>profile</h2><div class="prow">${pfp(d.pr
 <button class="b2 sm" type="button" id="meBtn" style="margin-top:.8rem">edit profile</button>
 <form id="profile" method="post" action="/study" hidden>${hidden(u, 'profile', '', '/me')}
 <div class="prow"><span id="picShow">${pfp(d.profile.name, d.profile.pic)}</span><div><label class="file">choose a picture<input type="file" id="picFile" accept="image/*"></label>${d.profile.pic ? '<br><label class="fine"><input type="checkbox" id="picNone"> remove my picture</label>' : ''}</div></div>
+<div class="picks" role="group" aria-label="or pick a picture">${AVATARS.map((_, n) => `<button type="button" class="pick" aria-pressed="false" aria-label="picture ${n + 1}"><img src="/img/pfp/${n + 1}.jpg" alt="" loading="lazy"></button>`).join('')}</div>
 <input type="hidden" name="pic" id="pic" value=""><label for="pname">your name</label><input type="text" id="pname" name="name" value="${esc(d.profile.name)}" maxlength="30" required>
 <div class="rowb"><button class="b1 sm">save profile</button><button class="link" type="button" id="meCancel">cancel</button></div></form></section>` : ''}
 ${d.google ? '' : `<section class="box"><h2>your plan</h2><p>${planLine(d)}</p></section>`}
@@ -189,7 +191,7 @@ ${d.google ? '' : `<section class="box"><h2>your plan</h2><p>${planLine(d)}</p><
 <button class="b1 sm" type="button" data-copy="${esc(s.url)}">copy link</button><form method="post" action="/study">${hidden(u, 'unshare', s.sh, '/me')}<button class="link">stop sharing</button></form></div>`).join('\n') : '<p class="fine">none yet. to share a set, open the menu on it on your sets page.</p>'}</section>
 <section class="box" id="connections"><h2>manage connections</h2>
 ${d.google ? '' : '<div class="share"><div><b>dimpy</b><small>texts you your study link and reminders</small></div></div>'}
-${(d.apps || []).map((a) => `<div class="share"><div><b>${esc(a.name)}</b><small>can read your sets and add cards. connected ${day(a.at)}, last used ${day(a.used)}</small></div><form method="post" action="/study">${hidden(u, 'disconnect', a.id, '/me')}<button class="link">disconnect</button></form></div>`).join('\n')}
+${(d.apps || []).map((a) => `<div class="share"><div><b>${esc(a.name)}</b><small>${a.v >= 2 ? 'can read and add sets, share and publish them, set exam dates, and see and make crews' : 'can read your sets and add cards. disconnect and connect it again for crews, sharing and the community'}. connected ${day(a.at)}, last used ${day(a.used)}</small></div><form method="post" action="/study">${hidden(u, 'disconnect', a.id, '/me')}<button class="link">disconnect</button></form></div>`).join('\n')}
 ${(d.apps || []).length || !d.google ? '' : '<p class="fine">nothing is connected yet.</p>'}</section>
 <section class="box" id="ai"><h2>add cramdeck to your ai</h2><p>have your claude or chatgpt write sets straight into this account. copy this address, then follow the steps for your app.</p>
 <div class="rowb" style="margin-bottom:.8rem"><code>${esc(d.mcp)}</code><button class="b1 sm" type="button" data-copy="${esc(d.mcp)}">copy address</button></div>
@@ -209,9 +211,13 @@ const $=(x)=>document.getElementById(x);
 document.querySelectorAll('[data-copy]').forEach((b)=>{b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast('link copied')}catch(e){prompt('copy this link',b.dataset.copy)}}});
 if(PREFS.streakOff){$('streakOn').hidden=false;$('streakShow').onclick=()=>{pref({streakOff:false});$('streakOn').hidden=true;toast('streak shown on your sets')}}
 const prof=$('profile');if(prof){$('meBtn').onclick=()=>{prof.hidden=false;$('meBtn').hidden=true;$('pname').focus()};$('meCancel').onclick=()=>{prof.hidden=true;$('meBtn').hidden=false};
-if($('picNone'))$('picNone').onchange=(e)=>{$('pic').value=e.target.checked?'none':''};
-$('picFile').onchange=()=>{const f=$('picFile').files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=128;const k=Math.min(img.width,img.height);c.getContext('2d').drawImage(img,(img.width-k)/2,(img.height-k)/2,k,k,0,0,128,128);
-let q=.85,v=c.toDataURL('image/jpeg',q);while(v.length>23000&&q>.3){q-=.15;v=c.toDataURL('image/jpeg',q)}$('pic').value=v;$('picShow').innerHTML='<img class="pfp" alt="">';$('picShow').firstChild.src=v;URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)}}
+const picks=[...document.querySelectorAll('.pick')],pressed=(b)=>picks.forEach((x)=>x.setAttribute('aria-pressed',String(x===b)));
+if($('picNone'))$('picNone').onchange=(e)=>{$('pic').value=e.target.checked?'none':'';pressed(null)};
+// A chosen file or one of ours: cut square, 128 px, small enough to store.
+const use=(img)=>{if($('picNone'))$('picNone').checked=false;const c=document.createElement('canvas');c.width=c.height=128;const w=img.naturalWidth,h=img.naturalHeight,k=Math.min(w,h);c.getContext('2d').drawImage(img,(w-k)/2,(h-k)/2,k,k,0,0,128,128);
+let q=.85,v=c.toDataURL('image/jpeg',q);while(v.length>23000&&q>.3){q-=.15;v=c.toDataURL('image/jpeg',q)}$('pic').value=v;$('picShow').innerHTML='<img class="pfp" alt="">';$('picShow').firstChild.src=v};
+picks.forEach((b)=>{b.onclick=()=>{const i=b.firstChild;if(i.complete&&i.naturalWidth){use(i);pressed(b)}}});
+$('picFile').onchange=()=>{const f=$('picFile').files[0];if(!f)return;const img=new Image();img.onload=()=>{use(img);pressed(null);URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)}}
 </script>
 </body></html>`;
 }
@@ -325,7 +331,7 @@ export function soonHtml(env) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>cramdeck, coming soon</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)">
-<meta name="description" content="cramdeck, flashcards from dimpy labs. coming soon.">${home ? `<link rel="canonical" href="${home}/">` : ''}<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180"><meta property="og:type" content="website"><meta property="og:title" content="cramdeck"><meta property="og:description" content="know it by exam day. coming soon."><meta property="og:url" content="${origin}/"><meta property="og:image" content="${origin}/og-image.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="cramdeck — know it by exam day."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="cramdeck"><meta name="twitter:description" content="know it by exam day. coming soon."><meta name="twitter:image" content="${origin}/og-image.png"><meta name="twitter:image:alt" content="cramdeck — know it by exam day.">
+<meta name="description" content="cramdeck, flashcards from dimpy labs. coming soon.">${home ? `<link rel="canonical" href="${home}/">` : ''}<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180"><meta property="og:type" content="website"><meta property="og:title" content="cramdeck"><meta property="og:description" content="know it by exam day. coming soon."><meta property="og:url" content="${origin}/"><meta property="og:image" content="${origin}/og-image.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="cramdeck: know it by exam day."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="cramdeck"><meta name="twitter:description" content="know it by exam day. coming soon."><meta name="twitter:image" content="${origin}/og-image.png"><meta name="twitter:image:alt" content="cramdeck: know it by exam day.">
 <style>${PAGE_CSS}
 ${CRAM_CSS}
 ${FOOT_CSS}

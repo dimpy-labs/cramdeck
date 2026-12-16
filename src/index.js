@@ -2,6 +2,7 @@
 // study page, set pages and share links, the community and crews. Each account is its own object (src/account.js).
 // Dimpy calls in through the CramdeckInternal RPC entrypoint (src/worker.js, fromDimpy here); Cramdeck calls Dimpy (src/dimpy.js).
 import { cleanEnv, readPageToken } from './crypto.js';
+import { AVATARS } from './avatars.js';
 import { readPageLink, readShareLink, readShortLink, pageLink, cardsHtml, pageHeaders } from './cards.js';
 import { studyHomeHtml, meHtml, editorHtml } from './studyhome.js';
 import { landingHtml, dimpyOnboardingHtml, notFoundHtml } from './landing.js';
@@ -31,6 +32,14 @@ const op = async (env, uid, body, strict = false) => {
   if (!r.ok) throw new Error('account');
   return r.json();
 };
+// The others in a crew hear about a new deck from Dimpy, if they text Dimpy (Dimpy has the limits). Only Dimpy
+// members: Dimpy never hears about anyone else, Google accounts included (Dimpy build session, 2026-11-23).
+async function tellCrew(env, id, uid, title) {
+  const page = await crewPage(env.INDEX, id), name = page.members.find((m) => m.uid === uid)?.name;
+  const others = page.members.filter((m) => m.uid !== uid);
+  const kinds = await Promise.all(others.map((m) => op(env, m.uid, { op: 'kind' })));
+  await Promise.all(others.filter((_, n) => kinds[n]?.kind === 'dimpy').map((m) => dimpy(env, 'crew_note', { uid: m.uid, id, who: name, title, crew: page.crew.name })));
+}
 // A request body of at most max bytes as text; null when it is bigger, by its header or as it is read (PR2-L2), so a
 // body with no content-length or a lying one is never read past the cap.
 const readCapped = async (req, max) => {
@@ -208,10 +217,12 @@ async function route(req, env, url) {
   }
   const icon = get && url.pathname.match(/^\/img\/study-icon(-512)?\.png$/);
   if (icon) return new Response(Uint8Array.from(atob(icon[1] ? ICON_512 : ICON_180), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' } });
+  const face = get && url.pathname.match(/^\/img\/pfp\/([1-9]\d?)\.jpg$/);
+  if (face && AVATARS[face[1] - 1]) return new Response(Uint8Array.from(atob(AVATARS[face[1] - 1]), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800' } });
   if (get && url.pathname === '/sw.js') return new Response(SW, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' } });
   // A set page sending its progress (src/studysync.js): only with the owner's study page token, and only for their own set.
   // A student's own AI as a connector (src/mcp.js).
-  const ai = await mcpRoute(env, req, url, { op, live, cookieOf, OWN, sameSite, readCapped, tooMany, gone, go, profOf, signIn: clerkOn(env) ? '/signin/clerk' : '/dimpyonboarding' });
+  const ai = await mcpRoute(env, req, url, { op, tellCrew, live, cookieOf, OWN, sameSite, readCapped, tooMany, gone, go, profOf, signIn: clerkOn(env) ? '/signin/clerk' : '/dimpyonboarding' });
   if (ai) return ai;
   const prog = req.method === 'POST' && url.pathname.match(/^\/cards\/([^/]+)\/(progress|teach)$/);
   if (prog) {
@@ -415,14 +426,7 @@ async function route(req, env, url) {
       const set = await op(env, uid, { op: 'page', id: String(f.get('set') || ''), key });
       const r = await addDeck(db, id, uid, String(f.get('set') || ''), set);
       if (r.why) return go(`/crews/${id}?why=${r.why}`);
-      // The others hear about a new deck from Dimpy, if they text Dimpy (Dimpy has the limits). Only Dimpy members:
-      // Dimpy never hears about anyone else, Google accounts included (Dimpy build session, 2026-11-23).
-      if (r.added) {
-        const page = await crewPage(db, id), name = page.members.find((m) => m.uid === uid)?.name;
-        const others = page.members.filter((m) => m.uid !== uid);
-        const kinds = await Promise.all(others.map((m) => op(env, m.uid, { op: 'kind' })));
-        await Promise.all(others.filter((_, n) => kinds[n]?.kind === 'dimpy').map((m) => dimpy(env, 'crew_note', { uid: m.uid, id, who: name, title: r.title, crew: crew.name })));
-      }
+      if (r.added) await tellCrew(env, id, uid, r.title);
     }
     if (act === 'save') {
       const deck = await crewDeck(db, id, f.get('deck'));

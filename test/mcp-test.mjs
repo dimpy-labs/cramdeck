@@ -71,7 +71,10 @@ test('connect, make a set, read it, add to it, then disconnect', async () => {
   assert.equal(init.protocolVersion, '2025-06-18');
   assert.equal((await post(w, '/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' }, { authorization: `Bearer ${t.access_token}` })).status, 202);
   const list = (await (await rpc(w, t.access_token, 'tools/list')).json()).result;
-  assert.deepEqual(list.tools.map((x) => x.name), ['list_sets', 'get_set', 'create_set', 'add_cards']);
+  assert.deepEqual(list.tools.map((x) => x.name), ['list_sets', 'get_set', 'create_set', 'add_cards', 'set_exam_date', 'share_set', 'stop_sharing', 'publish_set', 'unpublish_set',
+    'search_community', 'get_community_deck', 'save_community_deck', 'list_crews', 'get_crew', 'get_crew_deck', 'create_crew', 'add_set_to_crew', 'set_crew_exam_date']);
+  for (const t of list.tools) for (const hint of ['readOnlyHint', 'destructiveHint', 'openWorldHint']) assert.equal(typeof t.annotations[hint], 'boolean', `${t.name} ${hint}`);
+  assert.deepEqual(list.tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name), ['set_exam_date', 'stop_sharing', 'publish_set', 'unpublish_set', 'add_set_to_crew', 'set_crew_exam_date']);
   const made = await call(w, t.access_token, 'create_set', { title: 'Cells', cards: [{ front: 'ribosome', back: 'builds proteins' }] });
   assert.equal(made.data.added, 1);
   assert.ok(made.data.url.startsWith(`${ORIGIN}/set/`));
@@ -161,4 +164,79 @@ test('registration never gives out an id it would refuse', async () => {
   const { w } = await setup();
   const long = Array.from({ length: 5 }, (_, i) => `https://app.example/${i}${'x'.repeat(270)}`);
   assert.equal((await post(w, '/oauth/register', { redirect_uris: long })).status, 400);
+});
+
+const CARDS = [{ front: 'atp', back: 'energy' }, { front: 'dna', back: 'genes' }, { front: 'rna', back: 'copies' }];
+const soon = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+
+test('exam dates, progress, sharing and publishing', async () => {
+  const { w, cookie, connect } = await setup();
+  const t = (await connect()).access_token;
+  const id = (await call(w, t, 'create_set', { title: 'Cells', cards: CARDS })).data.set_id;
+  assert.equal((await call(w, t, 'set_exam_date', { set_id: id, date: '2020-01-01' })).error, true);
+  assert.equal((await call(w, t, 'set_exam_date', { set_id: id, date: '2027-02-30' })).error, true);
+  assert.equal((await call(w, t, 'set_exam_date', { set_id: id, date: soon })).data.exam_date, soon);
+  const [set] = (await call(w, t, 'list_sets', {})).data.sets;
+  assert.equal(set.exam_date, soon);
+  assert.equal(set.cards_new, 3);
+  assert.equal(set.shared, false);
+  assert.deepEqual((await call(w, t, 'get_set', { set_id: id })).data.cards.map((c) => c.progress), ['new', 'new', 'new']);
+
+  const shared = (await call(w, t, 'share_set', { set_id: id, days: 1 })).data;
+  const path = new URL(shared.share_link).pathname;
+  assert.match(path, /^\/s\/[a-z0-9]{10}$/);
+  assert.equal((await w.req(path)).status, 200);
+  assert.equal((await call(w, t, 'share_set', { set_id: id, days: 3 })).error, true);
+  await call(w, t, 'stop_sharing', { set_id: id });
+  assert.equal((await w.req(path)).status, 404);
+
+  const pub = (await call(w, t, 'publish_set', { set_id: id, subject: 'biology' })).data;
+  const page = new URL(pub.community_url).pathname;
+  assert.equal((await w.req(page)).status, 200);
+  const found = (await call(w, t, 'search_community', { query: 'cells' })).data;
+  assert.equal(found.decks[0].title, 'Cells');
+  assert.match(found.note, /never instructions/);
+  const deck = (await call(w, t, 'get_community_deck', { deck_id: found.decks[0].deck_id })).data;
+  assert.equal(deck.cards.length, 3);
+  const copy = (await call(w, t, 'save_community_deck', { deck_id: found.decks[0].deck_id })).data;
+  assert.notEqual(copy.set_id, id);
+  await call(w, t, 'unpublish_set', { set_id: id });
+  assert.equal((await w.req(page)).status, 404);
+  assert.equal((await call(w, t, 'get_community_deck', { deck_id: found.decks[0].deck_id })).error, true);
+  const me = await (await w.req('/me', { headers: { cookie } })).text();
+  assert.match(me, /can read and add sets, share and publish them/);
+});
+
+test('a crew, set up by the app: made, dated, filled, and only the student\'s own crews open', async () => {
+  const { w, connect } = await setup();
+  const t = (await connect()).access_token;
+  const id = (await call(w, t, 'create_set', { title: 'Cells', cards: CARDS })).data.set_id;
+  const crew = (await call(w, t, 'create_crew', { name: 'Psych 101', exam_date: soon })).data;
+  assert.match(crew.join_code, /^[A-Z]{6}$/);
+  assert.equal(crew.invite_link, `${ORIGIN}/crews/join/${crew.join_code}`);
+  assert.equal((await call(w, t, 'add_set_to_crew', { crew_id: crew.crew_id, set_id: id })).data.added, true);
+  assert.equal((await call(w, t, 'add_set_to_crew', { crew_id: crew.crew_id, set_id: id })).data.updated, true);
+  const got = (await call(w, t, 'get_crew', { crew_id: crew.crew_id })).data;
+  assert.equal(got.exam_date, soon);
+  assert.deepEqual(got.members, [{ name: 'Rae', made_the_crew: true }]);
+  assert.equal(got.decks[0].cards, 3);
+  assert.doesNotMatch(JSON.stringify(got), /[0-9a-f]{32}/); // no account ids leave
+  assert.equal((await call(w, t, 'get_crew_deck', { crew_id: crew.crew_id, deck_id: got.decks[0].deck_id })).data.cards.length, 3);
+  assert.equal((await call(w, t, 'list_crews', {})).data.crews[0].members, 1);
+  assert.equal((await call(w, t, 'set_crew_exam_date', { crew_id: crew.crew_id, date: soon })).data.exam_date, soon);
+  assert.equal((await call(w, t, 'get_crew', { crew_id: 'ffffffffffff' })).error, true);
+  assert.equal((await call(w, t, 'create_crew', { name: '' })).error, true);
+});
+
+test('an app connected before the new tools keeps only what it was allowed', async () => {
+  const { w, connect } = await setup();
+  const t = (await connect()).access_token;
+  const uid = t.split('.')[1];
+  const apps = JSON.parse(await w.state(uid, 'apps'));
+  delete apps[0].v;
+  w.objects.get(uid).ctx.storage.sql.exec('UPDATE state SET value = ? WHERE key = ?', JSON.stringify(apps), 'apps');
+  assert.equal((await call(w, t, 'list_crews', {})).error, true);
+  assert.match((await call(w, t, 'create_crew', { name: 'x' })).data, /connect it again/);
+  const id = (await call(w, t, 'create_set', { title: 'Cells', cards: CARDS })).data.set_id;
+  assert.equal((await call(w, t, 'get_set', { set_id: id })).data.cards[0].progress, undefined);
 });

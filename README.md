@@ -15,7 +15,8 @@ Cramdeck is an open-source study app built by [Dimpy Labs](https://cramdeck.fyi)
 - **Math and chemistry:** Built-in KaTeX rendering (`$...$`, `$$...$$`, and `\ce{...}` chemistry notation) served from the Worker with strict escaping.
 - **Import and export:** Import from Anki text exports, Quizlet/Knowt tab lists, or CSV with live paste preview. Export back to Quizlet/Knowt or Anki TSV.
 - **Files to flashcards, no AI:** PowerPoint, PDF, Word, Excel, OpenDocument, web pages, scans and photos become cards in the browser by rules (`src/importer.js`), and every line that did not become a card is listed.
-- **Bring your own AI:** an MCP server at `/mcp` with OAuth (`src/mcp.js`), so Claude or ChatGPT can write sets into your account.
+- **Bring your own AI:** an MCP server at `/mcp` with OAuth (`src/mcp.js`, `src/apps.js`), so Claude or ChatGPT can write sets into your account, set exam dates, read your progress, share or publish a set when you ask, search community decks and set up study crews.
+- **Profile pictures:** upload your own or pick one of 16 (CC0: [Open Peeps](https://www.openpeeps.com/) by Pablo Stanley, Lorelei by Lisa Wischofsky, Notionists by Zoish, and Thumbs and Pixel Art by [DiceBear](https://www.dicebear.com/)).
 - **Community library and Crews:** Publish decks with subjects and filters, share read-only links, or create private study **Crews** joined by link or 6-letter code with a shared exam date.
 - **Offline-first and multi-device sync:** Installable PWA with service worker caching, local progress storage, and conflict-safe FSRS review log merging across devices.
 - **Privacy-focused auth:** Supports Clerk (email, Google, Apple, passkeys with RS256 JWKS verification) or direct Google OAuth (`openid profile`), storing only first name and a keyed HMAC of the user ID, never storing email or tokens, with fail-closed sign-out that wipes browser storage and caches.
