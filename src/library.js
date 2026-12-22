@@ -1,0 +1,101 @@
+// Cramdeck community (Ethan, 2026-11-19: "publish your cards to the public database ... a cramdeck community where you
+// can search for decks that you need", and "you can adjust your name, and pfp"). A set the owner publishes is copied into
+// the shared index's `library` table with their display name and picture; anyone can search it, open it, study it, and a
+// signed-in student can save their own copy or report it. Three reports from different accounts hide a deck until we
+// look. Unpublishing, deleting the set or deleting the account removes it.
+import { getState, setState } from './state.js';
+import { getPage, copyCard } from './cards.js';
+import { SWEAR } from './profanity.js';
+import { dropCrews } from './crews.js';
+
+export const PIC = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+const PIC_MAX = 24000; // a small square picture, sized down in the browser before it is sent
+export const HIDE_AT = 3;
+const newId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const clean = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+// A display name with no control or bidi characters (C0, DEL, C1, zero width, the direction marks, embeddings,
+// overrides and isolates, the byte order mark), so it cannot fake punctuation or turn text around (P3-L2). At most 30
+// characters, counted by code point so no half of a pair is left.
+export const cleanName = (t) => [...String(t || '').replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()].slice(0, 30).join('');
+
+// The profile shown on published decks: a display name (their first name until they change it) and an optional picture.
+// The name is cleaned as it is read too, so a name stored before cleaning never reaches a page as it was.
+export async function getProfile(env) {
+  let p = {};
+  try { p = JSON.parse((await getState(env, 'cram_profile')) || '{}'); } catch { p = {}; }
+  return { name: cleanName(p.name || env.NAME) || 'a cramdeck student', pic: p.pic || null };
+}
+export async function setProfile(env, change) {
+  const name = cleanName(change.name);
+  const pic = change.pic === '' ? null : change.pic;
+  if (!name || SWEAR.test(name)) return { ok: false, why: 'name' };
+  if (pic && (!PIC.test(pic) || pic.length > PIC_MAX)) return { ok: false, why: 'pic' };
+  const was = await getProfile(env);
+  const next = { name, pic: pic === undefined ? was.pic : pic };
+  await setState(env, 'cram_profile', JSON.stringify(next));
+  // Their published decks carry the new name and picture at once.
+  await env.INDEX?.prepare('UPDATE library SET author = ?, pic = ? WHERE owner = ?').bind(next.name, next.pic, env.USER_ID).run();
+  await env.INDEX?.prepare('UPDATE crew_members SET name = ?, pic = ? WHERE uid = ?').bind(next.name, next.pic, env.USER_ID).run();
+  return { ok: true };
+}
+
+export async function publish(env, setId, subject) {
+  const d = await getPage(env, 'cards', setId);
+  const cards = (d?.cards || []).map(copyCard);
+  const title = clean(d?.title, 80);
+  const subj = clean(subject, 40);
+  if (!env.INDEX || !d || cards.length < 3) return { ok: false, why: 'few' };
+  if (SWEAR.test(`${title} ${subj}`)) return { ok: false, why: 'words' };
+  const me = await getProfile(env);
+  const old = await env.INDEX.prepare('SELECT id, hidden FROM library WHERE owner = ? AND set_id = ?').bind(env.USER_ID, setId).first();
+  if (old?.hidden) return { ok: false, why: 'hidden' };
+  await env.INDEX.prepare(`INSERT INTO library (id, owner, set_id, title, subject, cards, n, author, pic, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (owner, set_id) DO UPDATE SET title = excluded.title, subject = excluded.subject, cards = excluded.cards, n = excluded.n, author = excluded.author, pic = excluded.pic, at = excluded.at`)
+    .bind(old?.id || newId(), env.USER_ID, setId, title, subj, JSON.stringify(cards), cards.length, me.name, me.pic, Date.now()).run();
+  return { ok: true };
+}
+// Who saved or reported a deck is kept only while the deck is up.
+export const sweep = (db) => db?.batch([db.prepare('DELETE FROM library_saves WHERE id NOT IN (SELECT id FROM library)'), db.prepare('DELETE FROM library_reports WHERE id NOT IN (SELECT id FROM library)')]);
+// A hidden (reported) deck stays as it is until we look at it: unpublishing and publishing again would clear its reports.
+export async function unpublish(env, setId) { await env.INDEX?.prepare('DELETE FROM library WHERE owner = ? AND set_id = ? AND hidden = 0').bind(env.USER_ID, setId).run(); await sweep(env.INDEX); }
+// Every deletion path (the account's wipe): their community decks and their crews (the ones they made end).
+export async function dropLibrary(env, owner) { await env.INDEX?.prepare('DELETE FROM library WHERE owner = ?').bind(owner).run(); await sweep(env.INDEX); await dropCrews(env.INDEX, owner); }
+export async function published(env) {
+  const r = env.INDEX ? await env.INDEX.prepare('SELECT set_id, id, subject, hidden, saves FROM library WHERE owner = ?').bind(env.USER_ID).all() : { results: [] };
+  return Object.fromEntries((r.results || []).map((x) => [x.set_id, { id: x.id, subject: x.subject, saves: x.saves, hidden: Boolean(x.hidden) }]));
+}
+
+// Search: words in the title or subject, one subject, newest or most saved; with none, the most saved. Hidden decks never
+// show. Returns up to limit + 1 rows so the page knows whether there is more.
+export async function search(db, q, { s = '', sort = 'saved', limit = 30 } = {}) {
+  const words = clean(q, 60).toLowerCase().split(' ').filter(Boolean).slice(0, 5);
+  const subj = clean(s, 40).toLowerCase();
+  const where = [...words.map(() => '(lower(title) LIKE ? OR lower(subject) LIKE ?)'), ...(subj ? ['lower(subject) = ?'] : [])].join(' AND ');
+  const args = [...words.flatMap((w) => [`%${w.replace(/[%_]/g, '')}%`, `%${w.replace(/[%_]/g, '')}%`]), ...(subj ? [subj] : [])];
+  const r = await db.prepare(`SELECT id, title, subject, n, author, pic, saves FROM library WHERE hidden = 0${where ? ` AND ${where}` : ''} ORDER BY ${sort === 'new' ? 'at DESC' : 'saves DESC, at DESC'} LIMIT ${Math.min(Math.max(Number(limit) || 30, 1), 300) + 1}`).bind(...args).all();
+  return r.results || [];
+}
+// The most common subjects, with how many decks each has, for the filter chips.
+// The decks that are up, for the sitemap (src/index.js).
+export const listed = async (db) => (await db.prepare('SELECT id FROM library WHERE hidden = 0 ORDER BY at DESC LIMIT 5000').all()).results.map((r) => r.id);
+export async function subjects(db) {
+  const r = await db.prepare("SELECT lower(subject) AS s, count(*) AS n FROM library WHERE hidden = 0 AND subject != '' GROUP BY lower(subject) ORDER BY n DESC, s LIMIT 12").all();
+  return r.results || [];
+}
+export async function getDeck(db, id) {
+  const r = /^[0-9a-f]{12}$/.test(id) ? await db.prepare('SELECT * FROM library WHERE id = ? AND hidden = 0').bind(id).first() : null;
+  if (!r) return null;
+  try { return { ...r, cards: JSON.parse(r.cards) }; } catch { return null; }
+}
+export async function countSave(db, id, by) {
+  const r = await db.prepare('INSERT OR IGNORE INTO library_saves (id, by) VALUES (?, ?)').bind(id, by).run();
+  if (r.meta?.changes) await db.prepare('UPDATE library SET saves = saves + 1 WHERE id = ?').bind(id).run();
+}
+// One report per account per deck. Returns { reports, hidden } after this report, or null when this account already
+// reported it.
+export async function report(db, id, by) {
+  const r = await db.prepare('INSERT OR IGNORE INTO library_reports (id, by, at) VALUES (?, ?, ?)').bind(id, by, Date.now()).run();
+  if (!r.meta?.changes) return null;
+  const row = await db.prepare('UPDATE library SET reports = reports + 1, hidden = CASE WHEN reports + 1 >= ? THEN 1 ELSE hidden END WHERE id = ? RETURNING hidden, reports').bind(HIDE_AT, id).first();
+  return row ? { reports: row.reports, hidden: Boolean(row.hidden) } : null;
+}

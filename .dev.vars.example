@@ -1,0 +1,16 @@
+# Copy to .dev.vars for local `npx wrangler dev` (never commit .dev.vars).
+ID_KEY=replace-with-32-random-bytes-base64url
+STATE_KEY=replace-with-32-random-bytes-base64url
+
+# Optional: Clerk sign-in (email, Google, Apple, passkeys)
+# CLERK_PUBLISHABLE_KEY=pk_test_your-publishable-key
+
+# Optional: Direct Google OAuth sign-in (fallback when Clerk is not set)
+# CRAMDECK_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+# CRAMDECK_GOOGLE_CLIENT_SECRET=your-client-secret
+
+# Optional: Teach It Back AI grading
+# ANTHROPIC_API_KEY=your-anthropic-api-key
+
+# Optional: Mailing address displayed behind /address confirmation button (lines separated by |)
+# MAILING_ADDRESS=Line 1 | Line 2

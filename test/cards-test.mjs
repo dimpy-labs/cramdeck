@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fakeIndex } from './fakes.mjs';
+import { pageLink, readPageLink, storeCards, getPage, putPage, listPages, dropPage, pasteText, cardsHtml, pageHeaders } from '../src/cards.js';
+
+const env = (extra) => {
+  const DB = fakeIndex();
+  DB.db.exec('CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT)');
+  return { DB, STATE_KEY: 'k'.repeat(64), PUBLIC_URL: 'https://cramdeck.example', USER_ID: 'u1', ...extra };
+};
+
+test('a page link is signed per student; anything changed is refused', async () => {
+  const e = env();
+  const url = await pageLink(e, 'u1', 'cards', 'a'.repeat(24));
+  const tok = url.split('/cards/')[1];
+  assert.deepEqual(await readPageLink(e, 'cards', tok), { uid: 'u1', id: 'a'.repeat(24) });
+  assert.equal(await readPageLink(e, 'cards', tok.replace('u1.', 'u2.')), null);
+  assert.equal(await readPageLink(e, 'cards', `${tok}x`), null);
+});
+
+test('a flashcard set Dimpy sends is stored, added to by name, and answered as data with its owner link', async () => {
+  const e = env();
+  const r = await storeCards(e, { title: 'Bio ch 3', cards: [{ front: 'mitochondria', back: 'makes ATP' }, { front: '', back: 'dropped' }] });
+  assert.equal(r.ok, true);
+  assert.match(r.id, /^[0-9a-f]{24}$/);
+  assert.deepEqual({ title: r.title, n: r.n, added: r.added, update: r.update }, { title: 'Bio ch 3', n: 1, added: 1, update: false });
+  assert.match(r.url, /^https:\/\/cramdeck\.example\/cards\/u1\.[0-9a-f]{24}\.[0-9a-f]{32}$/);
+  const [p] = await listPages(e, 'cards');
+  assert.equal(p.id, r.id);
+  assert.deepEqual((await getPage(e, 'cards', p.id)).cards, [{ front: 'mitochondria', back: 'makes ATP' }]);
+  const more = await storeCards(e, { update: 'bio', cards: [{ front: 'ribosome', back: 'makes proteins' }] });
+  assert.deepEqual({ ok: more.ok, id: more.id, title: more.title, n: more.n, added: more.added, update: more.update }, { ok: true, id: r.id, title: 'Bio ch 3', n: 2, added: 1, update: true });
+  assert.equal(more.url, r.url); // same set, same link
+  assert.deepEqual(await storeCards(e, { update: 'bio', tainted: true, cards: [{ front: 'x', back: 'y' }] }), { ok: false, why: 'tainted' });
+  assert.deepEqual(await storeCards(e, { update: 'chem', cards: [{ front: 'x', back: 'y' }] }), { ok: false, why: 'no_match', sets: ['Bio ch 3'] });
+  assert.deepEqual(await storeCards(e, { cards: [] }), { ok: false, why: 'no_cards' });
+  // With the owner's study link, the set's link carries their token, so it opens for them.
+  assert.match((await storeCards({ ...e, STUDY_LINK: async () => 'https://cramdeck.example/study?u=tok.1' }, { update: 'bio', cards: [{ front: 'x', back: 'y' }] })).url, /\/cards\/u1\.[0-9a-f]{24}\.[0-9a-f]{32}\?o=tok\.1$/);
+  e.DB.db.prepare('INSERT INTO state (key, value) VALUES (?, ?)').run(`prog:${p.id}`, '{}');
+  await dropPage(e, 'cards', p.id);
+  assert.equal(await getPage(e, 'cards', p.id), null);
+  assert.equal(e.DB.db.prepare('SELECT count(*) AS n FROM state WHERE key = ?').get(`prog:${p.id}`).n, 0); // its progress goes with it
+});
+
+test('adding cards to a set keeps its exam date', async () => {
+  const e = env();
+  const r = await storeCards(e, { title: 'Bio ch 3', cards: [{ front: 'mitochondria', back: 'makes ATP' }] });
+  await putPage(e, 'cards', { ...(await getPage(e, 'cards', r.id)), exam: '2026-12-10' }, r.id); // exam mode sets it
+  await storeCards(e, { update: 'bio', cards: [{ front: 'ribosome', back: 'makes proteins' }] });
+  const d = await getPage(e, 'cards', r.id);
+  assert.equal(d.exam, '2026-12-10');
+  assert.equal(d.cards.length, 2);
+});
+
+test('paste text is one card a line, front, Tab, back', () => {
+  assert.equal(pasteText([{ front: 'a\tb', back: 'c\nd' }, { front: 'e', back: 'f' }]), 'a b\tc d\ne\tf');
+});
+
+test('nothing in a card can break out of the page or run script', () => {
+  const html = cardsHtml({ title: '<img src=x onerror=alert(1)>', cards: [{ front: '</script><script>alert(1)</script>', back: 'ok' }] }, 'n0nce');
+  assert.doesNotMatch(html, /<img src=x/);
+  assert.equal((html.match(/<script/g) || []).length, 1);
+  assert.match(html, /<script nonce="n0nce">/);
+  assert.match(pageHeaders('n0nce')['content-security-policy'], /script-src 'nonce-n0nce'/);
+});
+
+test('the page schedules with FSRS-6: all Good gives 2, 11, 46, 163 days; a miss brings it back now and cuts its memory', async () => {
+  const vm = await import('node:vm');
+  const html = cardsHtml({ title: 't', cards: [{ front: 'a', back: 'b' }] }, 'n');
+  const code = html.slice(html.indexOf('const __name='), html.indexOf('const due='));
+  const ctx = { DAY: 864e5 };
+  vm.runInNewContext(`${code};this.review=review`, ctx);
+  let c = null, t = Date.parse('2026-12-01T12:00:00Z');
+  const ivls = [];
+  for (let k = 0; k < 4; k++) { c = ctx.review(c, 3, t); ivls.push(c.ivl); t = c.due; }
+  assert.deepEqual(ivls, [2, 11, 46, 163]);
+  const lapse = ctx.review(c, 1, t);
+  assert.equal(lapse.ivl, 0);
+  assert.equal(Math.round(lapse.s), 5); // its memory drops from 163 days to about 5
+  assert.equal(ctx.review(lapse, 3, t + 864e5).ivl, 7);
+});
+
+test('typed answers: case, punctuation, parentheticals and small typos pass; numbers exact; a rival card\'s answer fails', async () => {
+  const vm = await import('node:vm');
+  const html = cardsHtml({ title: 't', cards: [{ front: 'a', back: 'b' }] }, 'n');
+  const code = html.slice(html.indexOf('const norm='), html.indexOf('function knownCount'));
+  const cards = [{ front: 'x', back: 'Mitochondria (the powerhouse)' }, { front: 'y', back: 'alkane' }, { front: 'z', back: 'alkene' }, { front: 'w', back: 'World War 2 ended in 1945' }, { front: 'v', back: 'ATP' }];
+  const ctx = { order: cards.map((_, i) => i), answer: (n) => cards[n].back };
+  vm.runInNewContext(`${code};this.grade=grade`, ctx);
+  assert.equal(ctx.grade('mitochondria', 0), 2); // the parenthetical is optional
+  assert.equal(ctx.grade('Mitochondria (the powerhouse)!', 0), 2);
+  assert.equal(ctx.grade('mitocondria', 0), 1); // one typo in a long word
+  assert.equal(ctx.grade('ribosome', 0), 0);
+  assert.equal(ctx.grade('alkene', 1), 0); // closer to another card's answer
+  assert.equal(ctx.grade('alkane', 1), 2);
+  assert.equal(ctx.grade('world war 2 ended in 1944', 3), 0); // numbers must match
+  assert.equal(ctx.grade('world war 2 endd in 1945', 3), 1);
+  assert.equal(ctx.grade('atp', 4), 2);
+  assert.equal(ctx.grade('adp', 4), 0); // no typos under 4 letters
+});
+
+test('imports: Anki text export with header lines and HTML, quoted CSV, plain CSV, and the usual separators', async () => {
+  const { parseCards } = await import('../src/cards.js');
+  const anki = '#separator:tab\n#html:true\n<b>mitochondria</b>\tmakes ATP<br>in cells\n';
+  assert.deepEqual(parseCards(anki), [{ front: 'mitochondria', back: 'makes ATP in cells' }]);
+  assert.deepEqual(parseCards('"osmosis","water moving, toward more solute"\nribosome,builds proteins'), [
+    { front: 'osmosis', back: 'water moving, toward more solute' }, { front: 'ribosome', back: 'builds proteins' }]);
+  assert.equal(parseCards(Array.from({ length: 400 }, (_, k) => `t${k} - d${k}`).join('\n')).length, 300);
+});
+
+test('the set page script parses (with math, teach-back and every mode in it)', () => {
+  const html = cardsHtml({ title: 't', teach: true, exam: '2030-01-01', cards: [{ front: 'a', back: '$x^2$' }, { front: 'b', back: 'c' }, { front: 'd', back: 'e' }, { front: 'f', back: 'g' }] }, 'n');
+  const js = html.slice(html.indexOf('<script nonce="n">') + 18, html.indexOf('</script>'));
+  assert.doesNotThrow(() => new Function(js));
+});
+
+test('only a set Dimpy made says "made by dimpy"; one the student typed or copied says nothing', async () => {
+  const e = env();
+  const r = await storeCards(e, { title: 'Bio', cards: [{ front: 'a', back: 'b' }] });
+  assert.match(cardsHtml(await getPage(e, 'cards', r.id), 'n'), /1 card · made by dimpy<\/span>/);
+  await storeCards(e, { update: 'Bio', cards: [{ front: 'c', back: 'd' }] });
+  assert.equal((await getPage(e, 'cards', r.id)).by, 'dimpy');
+  const own = await putPage(e, 'cards', { title: 'Mine', cards: [{ front: 'a', back: 'b' }] });
+  assert.doesNotMatch(cardsHtml(await getPage(e, 'cards', own), 'n'), /made by dimpy<\/span>/);
+});
+
+test('a pasted list: "## name" starts a chapter and a bare "##" ends it', async () => {
+  const { parseCards, cleanCards } = await import('../src/cards.js');
+  assert.deepEqual(parseCards('one - 1\n## Cells\ntwo - 2\nthree - 3\n##\nfour - 4'), [{ front: 'one', back: '1' }, { front: 'two', back: '2', chapter: 'Cells' }, { front: 'three', back: '3', chapter: 'Cells' }, { front: 'four', back: '4' }]);
+  assert.deepEqual(cleanCards([{ front: 'a', back: 'b', chapter: `  ${'x'.repeat(80)} `, extra: 1 }]), [{ front: 'a', back: 'b', chapter: 'x'.repeat(60) }]);
+});

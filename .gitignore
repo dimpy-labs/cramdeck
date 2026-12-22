@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.dev.vars
+.env
+.env.*
+*.key
+*.json.key
+service-account*.json
+data/
+listing/*.zip
