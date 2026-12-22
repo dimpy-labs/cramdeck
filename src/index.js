@@ -98,6 +98,10 @@ const clerkEnd = (v) => `${CLERK_END}=${v}; Path=/; Max-Age=${v ? 300 : 0}; Secu
 const JOIN = '__Host-join';
 const joinCookie = (code) => `${JOIN}=${code}; Path=/; Max-Age=86400; Secure; HttpOnly; SameSite=Lax`;
 const dropJoin = `${JOIN}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+// "save" pressed on a community deck before signing in: which deck, for an hour. The first sets page after signing in
+// adds it to their account, so signing up never loses the deck. Only that press (a same-site form) sets it.
+const KEEP = '__Host-keep';
+const keepCookie = (id) => `${KEEP}=${id}; Path=/; Max-Age=${id ? 3600 : 0}; Secure; HttpOnly; SameSite=Lax`;
 const cookieOf = (req, name) => (String(req.headers.get('cookie') || '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`)) || [])[1] || null;
 const nonce = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
 // Logging out or deleting the account also clears the offline copy of their pages on this browser.
@@ -290,9 +294,9 @@ async function route(req, env, url) {
     const pub = own && env.INDEX ? await env.INDEX.prepare('SELECT id, subject, saves, hidden FROM library WHERE owner = ? AND set_id = ?').bind(t.uid, t.id).first() : null;
     // who: the account signed in on this browser ('' for none), for the page's holdFor (src/frame.js HOLD_JS). A share
     // link is never added to the viewer's account by itself (PR2-M2): signed in, and not the owner, the page shows
-    // "save to my sets".
+    // "save to my sets". Signed out, the same button keeps the deck here until they sign in (keep).
     const viewer = own ? t.uid : (await who(env, cookieOf(req, OWN)))[0] || '';
-    return new Response(cardsHtml({ ...d, teach: env.TEACH_BACK === 'on', who: viewer, sid: t.id, ...(own ? { short: `/set/${t.id.slice(0, 8)}`, api: new URL(await pageLink(env, t.uid, 'cards', t.id)).pathname, own: { u: o, id: t.id, back: `/set/${t.id.slice(0, 8)}`, pub }, me: await profOf(o) } : { save: Boolean(viewer) && viewer !== t.uid }) }, n), { headers: { ...pageHeaders(n), ...(own ? { 'set-cookie': ownCookie(o) } : {}) } });
+    return new Response(cardsHtml({ ...d, teach: env.TEACH_BACK === 'on', who: viewer, sid: t.id, ...(own ? { short: `/set/${t.id.slice(0, 8)}`, api: new URL(await pageLink(env, t.uid, 'cards', t.id)).pathname, own: { u: o, id: t.id, back: `/set/${t.id.slice(0, 8)}`, pub }, me: await profOf(o) } : { save: Boolean(viewer) && viewer !== t.uid, keep: !viewer }) }, n), { headers: { ...pageHeaders(n), ...(own ? { 'set-cookie': ownCookie(o) } : {}) } });
   }
   // "log in with dimpy": the number they text Dimpy from goes to Dimpy, which texts a member their study link.
   // Everyone sees the same reply, so the page doesn't tell who has Dimpy. The number is never kept here.
@@ -361,12 +365,12 @@ async function route(req, env, url) {
     }
     const deck = await getDeck(env.INDEX, comm[2]);
     if (!deck) return gone('Not here', 'This deck was taken down, or it was never one.');
-    if (get && comm[1] && !comm[3]) { const n = nonce(), wid = signed ? (await who(env, signed))[0] || '' : ''; return new Response(cardsHtml({ title: deck.title, cards: deck.cards, who: wid, guest: !wid, nav: { signed: Boolean(signed), me, back: { href: `/community/${deck.id}`, label: 'community deck' } } }, n), { headers: pageHeaders(n) }); }
+    if (get && comm[1] && !comm[3]) { const n = nonce(), wid = signed ? (await who(env, signed))[0] || '' : ''; return new Response(cardsHtml({ title: deck.title, cards: deck.cards, who: wid, guest: !wid, keep: !wid, nav: { signed: Boolean(signed), me, back: { href: `/community/${deck.id}`, label: 'community deck' } } }, n), { headers: pageHeaders(n) }); }
     if (get && !comm[1] && !comm[3]) return new Response(deckHtml(deck, { signed: Boolean(signed), me, origin }), { headers: INDEXED_HEADERS });
     if (req.method === 'POST' && !comm[1] && comm[3]) {
       if (!sameSite(req, env)) return new Response('Not allowed', { status: 403 });
       const [uid, key] = signed ? await live(env, signed) : [];
-      if (!uid) return go('/dimpyonboarding');
+      if (!uid) return go('/dimpyonboarding', comm[3] === 'save' ? keepCookie(deck.id) : undefined);
       if (comm[3] === 'save') {
         const r = await op(env, uid, { op: 'act', key, act: 'cards_new', copy: true, v: '', title: deck.title, cards: JSON.stringify(deck.cards) });
         if (!r?.ok) return gone('Could not save', r?.why === 'full' ? 'You have 40 sets. Delete one, then save again.' : 'Try saving this deck again.', 409);
@@ -524,6 +528,14 @@ async function route(req, env, url) {
     if (want.startsWith('?')) return go(`/oauth/authorize${want}`, dropReturn);
     const jc = url.pathname === '/study' && cookieOf(req, JOIN);
     if (jc && /^[A-Z]{6}$/.test(jc) && env.INDEX) return go(`/crews/join/${jc}`, dropJoin);
+    // Kept like a deck studied before signing in (same src), so one they also studied here stays one set.
+    const kc = url.pathname === '/study' && cookieOf(req, KEEP);
+    if (kc) {
+      const deck = /^[0-9a-f]{12}$/.test(kc) && env.INDEX ? await getDeck(env.INDEX, kc) : null;
+      const r = deck && await op(env, uid, { op: 'merge', key, src: deck.id, title: deck.title, cards: deck.cards, prog: {} });
+      if (r?.ok && uid !== deck.owner) await countSave(env.INDEX, deck.id, uid);
+      return go(r?.ok ? '/study?why=saved' : r?.why === 'full' ? '/study?why=full' : '/study', keepCookie(''));
+    }
     const n = nonce();
     const set = sp[1] ? (d.sets || []).find((x) => x.id === sp[1]) : null;
     if (sp[1] && !set) return go('/study');

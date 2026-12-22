@@ -48,7 +48,7 @@ What the app's company does with what it reads is covered by its own privacy pol
 and rating of its last 12 reviews (whether each was graded in review or with the two buttons, and any limit your exam
 date put on it) with a mark on any you undid, how many times you forgot it, when it is next due and
 whether you starred it. It is kept with your account when you study a set opened from your study page or from a link
-Dimpy sent you, so another phone or computer picks up where you left off. A community deck you study before signing in is added to your account as your own set, with your progress on it, the next time your study page opens in that browser while you are signed in. The copy in that browser is then removed. A set you make before signing in works the same way: its cards and your progress stay in that browser and are not sent to us until your study page opens there while you are signed in. A set you study from someone's share link is added to your account only when you are signed in and press "save to my sets" on it, with the progress you made in that browser. While you are signed in, your browser also keeps a copy on your
+Dimpy sent you, so another phone or computer picks up where you left off. A community deck you study before signing in is added to your account as your own set, with your progress on it, the next time your study page opens in that browser while you are signed in. The copy in that browser is then removed. A set you make before signing in works the same way: its cards and your progress stay in that browser and are not sent to us until your study page opens there while you are signed in. A set you study from someone's share link is added to your account only when you press the button to save it, with the progress you made in that browser. If you are not signed in when you press it, on a share link or a community deck, it is added the next time your study page opens in that browser while you are signed in. While you are signed in, your browser also keeps a copy on your
 device, with the id of the account it belongs to. With it we keep the hours you studied in (the last 1,000), to count your study streak, and your study settings
 (each set's exam plan, the mode you used last and whether review is on, how you sort your sets and whether your streak
 is hidden), so they follow you to another device. With
@@ -81,7 +81,7 @@ request for 15 minutes so signing in brings you back to the question. Your
 browser also keeps your progress and, if you add
 Cramdeck to your home screen, copies of the pages you opened so they work offline.
 
-**Someone who opens your share link:** they study in their own browser, and their progress stays on their device. If they are signed in to their own Cramdeck account, they can press "save to my sets" to add the set to their account as their own copy, with their progress, and that copy stays after the link ends. Their progress is never added to your account or your numbers. We
+**Someone who opens your share link:** they study in their own browser, and their progress stays on their device. They can press the button to save it, which adds the set to their own Cramdeck account (once they are signed in) as their own copy, with their progress, and that copy stays after the link ends. Their progress is never added to your account or your numbers. We
 do not collect anything else about them beyond a normal page request.
 
 We do not use analytics, ads or trackers on Cramdeck.
@@ -130,6 +130,7 @@ study page, your sets, share links and crews ask search engines not to list them
 | The sign-out cookie | 5 minutes, or until your browser has signed out of Clerk |
 | The crew invite cookie | 1 day, or until you log in and are back at the invite |
 | A connected app and its keys | Until you disconnect it or delete your account. Its keys stop working after 90 days without use |
+| The saved deck cookie (which community deck you asked to save before signing in) | 1 hour, or until you are signed in and it is saved |
 | The app connection cookie | 15 minutes, or until you are signed in and back at the question |
 | The phone number you type to log in | Not kept |
 | With a Clerk or Google account: your first name and the one-way code from your Clerk or Google ID | Until you delete your account |

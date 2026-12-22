@@ -131,7 +131,7 @@ function holdFor(me){let w='';try{w=localStorage.getItem('cd-who')||''}catch(e){
 // "delete my account" still wipes as its form is sent. A set not in the account yet (guestUp could not add it) is asked
 // about first, since the wipe would delete the only copy.
 export const LOGOUT_JS = `function onSubmit(e){const f=e.target;if(f.matches('form[action="/logout"]')){e.preventDefault();logOut()}else if(f.querySelector('[name=act][value=delete_account]'))wipeLocal()}
-async function logOut(){if(logOut.on)return;let left=0;try{left=Object.keys(localStorage).filter((k)=>/^dimpy-cards-[0-9a-f]{12}-d$/.test(k)).length}catch(e){}
+async function logOut(){if(logOut.on)return;let left=0;try{left=Object.keys(localStorage).filter((k)=>/^dimpy-cards-([0-9a-f]{12}|[0-9a-f]{24})-d$/.test(k)).length}catch(e){}
 if(left&&!confirm('a set on this device is not in your account yet, and logging out deletes it. log out anyway?'))return;logOut.on=1;let r=null;try{r=await fetch('/logout',{method:'POST',redirect:'manual',credentials:'same-origin'})}catch(e){}
 if(r&&(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))){try{await wipeLocal()}catch(e){}location.replace('/');return}
 logOut.on=0;
@@ -142,7 +142,7 @@ document.addEventListener('submit',onSubmit);`;
 // For pages with a script: a toast (3 seconds unless told otherwise, with an optional action button, held open while
 // the pointer or focus is on it), and sheets that close on the backdrop or their X.
 export const FRAME_JS = `function toast(t,ms,act,fn){const e=document.getElementById('toast');if(!e)return;e.textContent=t;if(act){const b=document.createElement('button');b.type='button';b.textContent=act;b.onclick=()=>{e.hidden=true;fn()};e.append(' ',b)}e.hidden=false;const go=()=>{clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},ms||3000)};e.onmouseenter=e.onfocusin=()=>clearTimeout(toast.t);e.onmouseleave=e.onfocusout=go;go()}
-{const u=new URL(location.href),w=u.searchParams.get('why'),M={few:'a set needs at least 3 cards to publish.',words:'that title or subject has a word we do not allow.',name:'that name is not allowed. try another.',pic:'that picture did not work. try a smaller jpg or png.',gone:'that set was deleted, so the edit was not saved.',hidden:'this set was reported and is hidden until we look at it.',merged:'the sets from this device are in your account now.',saved:'saved to your sets.'};if(w){u.searchParams.delete('why');history.replaceState(null,'',u.pathname+u.search);if(Object.hasOwn(M,w))setTimeout(()=>toast(M[w]),300)}}
+{const u=new URL(location.href),w=u.searchParams.get('why'),M={few:'a set needs at least 3 cards to publish.',words:'that title or subject has a word we do not allow.',name:'that name is not allowed. try another.',pic:'that picture did not work. try a smaller jpg or png.',gone:'that set was deleted, so the edit was not saved.',hidden:'this set was reported and is hidden until we look at it.',merged:'the sets from this device are in your account now.',saved:'saved to your sets.',full:'your account has 40 sets, so that deck was not added. delete a set, then save it again.'};if(w){u.searchParams.delete('why');history.replaceState(null,'',u.pathname+u.search);if(Object.hasOwn(M,w))setTimeout(()=>toast(M[w]),300)}}
 document.querySelectorAll('dialog.dlg').forEach((d)=>{d.addEventListener('click',(e)=>{if(e.target===d)d.close()})});document.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>b.closest('dialog').close()});
 ${HOLD_JS}
 ${LOGOUT_JS}`;

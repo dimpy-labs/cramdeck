@@ -147,13 +147,15 @@ $('mShare').onclick=()=>{$('moreDlg').close();$('shareH').textContent='share '+c
 const sOff=()=>PREFS.streakOff===true;function streakView(){const b=$('streakBtn');if(!b)return;b.hidden=sOff();$('streakOn').hidden=!sOff()}
 if($('streakBtn')){streakView();$('streakBtn').onclick=()=>$('streakDlg').showModal();
 $('streakOff').onclick=()=>{PREFS.streakOff=true;pref({streakOff:true});$('streakDlg').close();streakView()};$('streakShow').onclick=()=>{PREFS.streakOff=false;pref({streakOff:false});streakView()}}
-// Sets made on this browser before signing in (the editor below keeps each as dimpy-cards-<id>-d) and community decks
-// studied on it (their set page keeps the same copy; a share-link deck goes in only from its set page's "save to my sets"): each goes to /merge in its own request and
-// becomes one of their sets, with its progress. A deck that went in is removed from the browser; one that did not
-// stays and is sent again on the next visit, when the connection comes back, or from "try again". Sending one twice lands on the same set (src/studysync.js mergeGuest).
+// What this browser kept before signing in: sets made here (the editor below keeps each as dimpy-cards-<id>-d),
+// community decks studied here (their set page keeps the same copy), and a share-link deck they pressed save on (24 hex,
+// marked keep; without the press a share-link deck never goes in). Each goes to /merge in its own request and becomes
+// one of their sets, with its progress. A deck that went in is removed from the browser; one that did not stays and is
+// sent again on the next visit, when the connection comes back, or from "try again". Sending one twice lands on the
+// same set (src/studysync.js mergeGuest).
 async function guestUp(){if(guestUp.on)return;guestUp.on=1;let n=0,full=0,bad=0;const slow=setTimeout(()=>toast('saving your progress to your account...',60000),1000);
-for(const kd of Object.keys(localStorage).filter((k)=>/^dimpy-cards-[0-9a-f]{12}-d$/.test(k))){const K=kd.slice(0,-2);
-try{const d=JSON.parse(localStorage.getItem(kd)),r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},src:K.slice(12),title:d.title,cards:d.cards,prog:JSON.parse(localStorage.getItem(K)||'{}'),exam:localStorage.getItem(K+'-exam')||undefined})}),j=r.ok?await r.json():null;
+for(const kd of Object.keys(localStorage).filter((k)=>/^dimpy-cards-([0-9a-f]{12}|[0-9a-f]{24})-d$/.test(k))){const K=kd.slice(0,-2);
+try{const d=JSON.parse(localStorage.getItem(kd));if(K.length>24&&!d.keep)continue;const r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},src:K.slice(12),title:d.title,cards:d.cards,prog:JSON.parse(localStorage.getItem(K)||'{}'),exam:localStorage.getItem(K+'-exam')||undefined})}),j=r.ok?await r.json():null;
 if(j&&j.ok){n++;Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k))}else if(j&&j.why==='full')full++;else bad++}catch(e){bad++}}
 clearTimeout(slow);guestUp.on=0;if(n)return location.replace('/study?why=merged');
 if(full)toast('your account has 40 sets, so a deck from this device was not added. delete a set, then open this page again. logging out deletes it from this device.',12000);

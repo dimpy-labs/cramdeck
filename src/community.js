@@ -90,7 +90,7 @@ export function deckHtml(d, { signed = false, me = null, origin = '' } = {}) {
   return page({ title: `${d.title} flashcards · cramdeck`, index: origin && `${origin}/community/${d.id}`, desc: `${d.n} free flashcards: ${d.cards.slice(0, 4).map((c) => c.front).join(', ')}`.slice(0, 160), signed, me, active: 'community', back: { href: '/community', label: 'community' }, h1: esc(d.title), w: 'w-study', body: `
 <div class="meta">${d.subject ? `<span class="subj">${esc(d.subject)}</span>` : ''}<span>${d.n} cards${d.saves ? ` · saved ${d.saves}×` : ''}</span><div class="by">${pfp(d.author, d.pic)}<span>published by ${esc(d.author)}</span></div></div>
 <div class="btns"><a class="btn dark" href="/community/study.${id}">study it</a>
-${signed ? `<form method="post" action="/community/${id}/save"><button class="btn light">save to my sets</button></form>` : '<a class="btn light" href="/dimpyonboarding">sign in to save it</a>'}</div>
+${signed ? `<form method="post" action="/community/${id}/save"><button class="btn light">save to my sets</button></form>` : `<form method="post" action="/community/${id}/save"><button class="btn light">sign up free to save it</button></form>`}</div>
 ${signed ? '' : `<p class="fine" style="margin-top:0">or <a href="/community/study.${id}">study it without an account</a>.</p>`}
 <ul class="list">${show.map((c) => `<li><b>${esc(c.front)}</b><span>${esc(c.back)}</span></li>`).join('')}</ul>
 ${d.cards.length > show.length ? `<p class="empty">and ${d.cards.length - show.length} more. open it to study them all.</p>` : ''}

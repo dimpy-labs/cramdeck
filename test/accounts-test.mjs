@@ -290,6 +290,7 @@ test('T14: a share link is never added by itself; a signed-in viewer saves it wi
   const out = await (await w.req(share)).text();
   assert.doesNotMatch(out, /id="saveBtn"/);
   assert.doesNotMatch(out, /"guest":true/);
+  assert.match(out, /data-keep type="button">sign up free to save it/); // the press that keeps it for them
   // The owner on their own share link: no button.
   assert.doesNotMatch(await (await w.req(share, { headers: { cookie: jar } })).text(), /id="saveBtn"/);
   // Someone else signed in: the button, and their token is not in the page.
@@ -312,8 +313,8 @@ test('T14: a share link is never added by itself; a signed-in viewer saves it wi
   const deckId = w.env.INDEX.db.prepare('SELECT id FROM library').get().id;
   assert.match(await (await w.req(`/community/study.${deckId}`)).text(), /"guest":true/);
   assert.match(await (await w.req(`/community/study.${deckId}`, { headers: { cookie: g.jar } })).text(), /"guest":false/);
-  // The sets page sends community decks only (12 hex), never a share link's (24 hex).
-  assert.ok((await (await w.req('/study', { headers: { cookie: g.jar } })).text()).includes('dimpy-cards-[0-9a-f]{12}-d'));
+  // The sets page sends a share link's deck (24 hex) only when they pressed save on it.
+  assert.ok((await (await w.req('/study', { headers: { cookie: g.jar } })).text()).includes('if(K.length>24&&!d.keep)continue;'));
 });
 
 test('T12: 300 cards with full logs merge in under 2 seconds; the largest deck fits in one request', async () => {

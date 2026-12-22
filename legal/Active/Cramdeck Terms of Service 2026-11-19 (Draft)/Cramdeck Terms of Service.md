@@ -35,7 +35,7 @@ If you break these rules, we may remove a set or stop your access.
 
 Your sets stay yours. You let us store and show them to run Cramdeck for you, and to show a set to anyone you give a
 share link to, until the link ends or you stop it. A set's own link opens only for you. Anyone with a share link can
-study the set, so share only what you are fine with them seeing. If they are signed in, they can save the set to their own
+study the set, so share only what you are fine with them seeing. If they have an account or make one, they can save the set to their own
 account as a copy, and that copy stays theirs after the link ends. Only put in a set content you made or have the right
 to use.
 

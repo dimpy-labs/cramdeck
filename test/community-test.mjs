@@ -79,7 +79,7 @@ test('community: profile, publish, search, open, study, save, report, unpublish'
   const deck = await (await req(`/community/${deckId}`)).text();
   assert.match(deck, /published by Rae S/);
   assert.match(deck, /<li><b>mitochondria<\/b><span>the powerhouse of the cell<\/span><\/li>/);
-  assert.match(deck, /href="\/dimpyonboarding">sign in to save it/);
+  assert.match(deck, new RegExp(`action="/community/${deckId}/save"><button class="btn light">sign up free to save it`));
   const studyPage = await req(`/community/study.${deckId}`);
   assert.equal(studyPage.status, 200);
   assert.match(await studyPage.text(), /"front":"ribosome"/);
@@ -91,6 +91,21 @@ test('community: profile, publish, search, open, study, save, report, unpublish'
   assert.equal(INDEX.db.prepare('SELECT saves FROM library').get().saves, 1);
   assert.match(await (await req('/study', { headers: { cookie: sam.cookie } })).text(), />Bio 101 cells<\/a>/);
   assert.equal((await req(`/community/${deckId}/save`, { method: 'POST', headers: { origin: 'https://evil.example', cookie: sam.cookie } })).status, 403);
+
+  // Pressed before signing in: the deck waits in a cookie for an hour, then the first sets page adds it once.
+  const press = await form(`/community/${deckId}/save`, {});
+  assert.match(press.headers.get('set-cookie'), new RegExp(`^__Host-keep=${deckId}; Path=/; Max-Age=3600; Secure; HttpOnly; SameSite=Lax$`));
+  const pat = await account('e'.repeat(32), 'Pat'), sets = async () => (await (await req('/study', { headers: { cookie: pat.cookie } })).text()).match(/>Bio 101 cells<\/a>/g)?.length || 0;
+  assert.equal(await sets(), 0);
+  for (let i = 0; i < 2; i++) {
+    const r = await req('/study', { headers: { cookie: `${pat.cookie}; __Host-keep=${deckId}` } });
+    assert.equal(r.headers.get('location'), '/study?why=saved');
+    assert.match(r.headers.get('set-cookie'), /^__Host-keep=; Path=\/; Max-Age=0/);
+    assert.equal(await sets(), 1);
+  }
+  assert.equal(INDEX.db.prepare('SELECT saves FROM library').get().saves, 2);
+  assert.equal((await req('/study', { headers: { cookie: `${pat.cookie}; __Host-keep=000000000000` } })).headers.get('location'), '/study'); // taken down meanwhile
+  assert.equal((await req(`/community/${deckId}/save`, { method: 'POST', headers: { origin: 'https://evil.example' } })).status, 403);
 
   // A new name or picture shows on the published deck at once.
   await rae.post({ act: 'profile', name: 'Rae Smith', pic: 'none' });

@@ -305,7 +305,7 @@ body.focus{background:var(--paper)}
 @media (max-width:559px){.ostats{grid-template-columns:1fr 1fr}.ostats .stat:last-child{grid-column:1/-1}}
 #missedList{text-align:left;margin-top:1.4rem}#missedList .mh{font-size:.875rem;font-weight:650;color:var(--ink);margin:0 0 .3rem}.mrow{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
 #hint,#keys,#sync{display:none}
-#done{display:none;text-align:center;padding:1.2rem 0}#done h2{font-family:Fraunces,Georgia,serif;font-size:1.6rem;margin:0 0 .4rem}#done p{color:var(--ink2);margin:0 0 1rem}#done .row{flex-direction:column}#done .link{margin-top:.9rem}#done .keepit{color:var(--ink)}
+#done{display:none;text-align:center;padding:1.2rem 0}#done h2{font-family:Fraunces,Georgia,serif;font-size:1.6rem;margin:0 0 .4rem}#done p{color:var(--ink2);margin:0 0 1rem}#done .row{flex-direction:column}#done .link{margin-top:.9rem}#done .keepit{color:var(--ink)}#done .keepit .link{margin:0;font:inherit;color:inherit}
 /* Review (the chip in flashcards): again, hard, good and easy with when each comes back, in a bar at the bottom on phones. */
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .fbar .chip{flex:none;min-height:2.75rem;min-width:7.25rem;justify-content:center}
@@ -359,6 +359,7 @@ ${raw.own ? `<div class="acts2"><button class="b2 sm" id="shareBtn" type="button
 ${visPanel(raw)}` : ''}
 ${raw.device ? `<div class="acts2"><a class="b2 sm" href="/new?edit=${esc(raw.device)}">edit</a><button class="b2 sm" id="delBtn" type="button" aria-haspopup="dialog">delete</button></div>` : ''}
 ${raw.save ? '<div class="acts2"><button class="b2 sm" id="saveBtn" type="button">save to my sets</button></div>' : ''}
+${raw.keep ? '<div class="acts2"><button class="b2 sm" data-keep type="button">sign up free to save it</button></div>' : ''}
 <div class="tools"><button class="link" id="exp">copy for quizlet or knowt</button><button class="link" id="anki">download for anki</button><button class="link" id="reset">reset progress</button></div>
 <div id="out" hidden><textarea id="ta" readonly></textarea></div>
 <p class="fine" id="sync"></p>
@@ -383,7 +384,7 @@ ${nav.signed ? tabs(raw.own ? 'sets' : nav.active || '') : ''}
 </div>
 <div id="grid" class="grid" hidden></div>
 <form id="test" hidden></form>
-<div id="done"><div id="cheer" hidden>${MASCOT}</div><h2 id="dh"></h2><p id="dp"></p>${raw.device ? '<p class="keepit">come back in this browser, or <a href="/dimpyonboarding">sign up free</a> to study on any device.</p>' : ''}<div class="row"><button class="go" id="more">keep going with the ones you missed</button><button id="nextMode"></button><button id="all">study all again</button><button id="rvB" type="button">browse cards</button></div><button class="link" id="toSet" type="button">back to the set</button><div id="missedList"></div></div>
+<div id="done"><div id="cheer" hidden>${MASCOT}</div><h2 id="dh"></h2><p id="dp"></p>${raw.device ? '<p class="keepit">come back in this browser, or <a href="/dimpyonboarding">sign up free</a> to study on any device.</p>' : raw.keep ? '<p class="keepit"><button class="link" data-keep type="button">sign up free</button> to keep this deck and your progress.</p>' : ''}<div class="row"><button class="go" id="more">keep going with the ones you missed</button><button id="nextMode"></button><button id="all">study all again</button><button id="rvB" type="button">browse cards</button></div><button class="link" id="toSet" type="button">back to the set</button><div id="missedList"></div></div>
 <p class="fine" id="keys"></p>
 </main></div>
 <dialog class="dlg" id="gearDlg" aria-labelledby="gearH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="gearH">options</h2><div id="chapGear"></div><p class="lbl">mode</p><div id="modesGear"></div><p class="lbl">study</p><div id="chipsGear"></div></dialog>
@@ -753,6 +754,10 @@ if($('saveBtn'))$('saveBtn').onclick=async()=>{const b=$('saveBtn');b.disabled=t
 try{const r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({src:K.slice(12),title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter})),prog:S,exam:localStorage.getItem(K+'-exam')||undefined})});j=r.ok?await r.json():null}catch(e){}
 if(j&&j.ok){Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k));return location.assign('/study?why=saved')}
 b.disabled=false;toast(j&&j.why==='full'?'you have 40 sets, the most an account holds. delete one, then save again.':"couldn't save it. try again.",6000)};
+// Signed out: the press keeps the deck in this browser (keep marks a share link's deck as asked for), and the sets page
+// adds it with the progress once they are signed in (src/studyhome.js guestUp).
+document.querySelectorAll('[data-keep]').forEach((b)=>{b.onclick=()=>{try{localStorage.setItem(K+'-d',JSON.stringify({keep:1,title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter}))}))}catch(e){return toast('this browser has no room to keep the deck. sign in, then open it again to save it.',8000)}
+save.d=1;location.assign('/dimpyonboarding')}});
 addEventListener('popstate',(e)=>{const st=Boolean(e.state&&e.state.st);if(st!==!$('st').hidden)view(st,false)});
 ${raw.device ? `$('delBtn').onclick=()=>$('delDlg').showModal();$('delYes').onclick=()=>{Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k));location.replace('/new')};deviceMath();
 // Edited, deleted or moved to an account in another tab: start again from what is stored, never save over it.

@@ -412,6 +412,30 @@ try {
     const r = await js(`${$}localStorage.setItem('dimpy-cards-aaaaaaaaaaaa-d','{}');let asked='';const c=window.confirm;window.confirm=(t)=>{asked=t;return false};await logOut();window.confirm=c;const kept=localStorage.getItem('dimpy-cards-aaaaaaaaaaaa-d');localStorage.removeItem('dimpy-cards-aaaaaaaaaaaa-d');return [/logging out deletes it/.test(asked),kept,location.pathname].join('|')`);
     return r === 'true|{}|/study' || r;
   });
+  // The deck survives signing up (Ethan, 2026-12-22: "fix the lost deck at sign-up").
+  await check('sign-up keeps the deck: "save it" on a community deck, pressed signed out', async () => {
+    await go('/study'); await act(`${$}logOut();`);
+    await go('/community'); await act(`${$}q('.decks a').click();`);
+    await act(`${$}qa('form button').find((b)=>b.textContent==='sign up free to save it').closest('form').requestSubmit();`);
+    const lee = (await mockClerkSignIn(w, 'user_lee', 'Lee')).u;
+    await go(`/study?u=${lee}`); await sleep(900);
+    const r = await js(`${$}return [location.pathname,qa('article.set').length,qa('a.tt').map((a)=>a.textContent).join()].join('|')`);
+    return r === '/study|1|Bio cells' || r;
+  });
+  await check('sign-up keeps the deck: a share link, with the progress made signed out', async () => {
+    const r2 = (await mockClerkSignIn(w, 'user_rae', 'Rae')).u, ask = { headers: { cookie: `__Host-o=${r2}` } };
+    const id = (await (await w.req('/study', ask)).text()).match(/data-more="([0-9a-f]{24})" aria-label="more for Share me"/)[1];
+    await form('/study', { u: r2, act: 'share', v: `cards:${id}`, days: '7' }, r2);
+    const share = new URL((await (await w.req('/me', ask)).text()).match(/data-copy="([^"]+)"/)[1], base).pathname;
+    await act(`${$}logOut();`); await go(share);
+    await js(`${$}$('go').click();await new Promise((r)=>setTimeout(r,200));$('got').click();await new Promise((r)=>setTimeout(r,300));$('close').click();await new Promise((r)=>setTimeout(r,300))`);
+    if (/-d( |$)/.test(await js(keys))) return 'kept without the press';
+    await act(`${$}qa('[data-keep]').find((b)=>b.offsetParent).click();`);
+    const kim = (await mockClerkSignIn(w, 'user_kim', 'Kim')).u;
+    await go(`/study?u=${kim}`); await sleep(1500);
+    const t = await js(`${$}const t=qa('article.set').find((a)=>a.textContent.includes('Share me'));return t?t.querySelector('.meta').textContent:'no tile'`), k = await js(keys);
+    return (/1 of 3 known/.test(t) && !k.includes('dimpy-cards-')) || `${t} / ${k}`;
+  });
   await check('guest: delete asks first, then clears the set from the browser; a missing set says so', async () => {
     await go('/study'); await act(`${$}logOut();`); await go('/new');
     await js(`${$}$('title').value='Gone soon';const t=qa('.cardrow textarea');t[0].value='a';t[1].value='b';`);
