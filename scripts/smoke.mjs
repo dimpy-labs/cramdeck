@@ -290,8 +290,11 @@ try {
     return (at === `/community/study.${deckId}?m=flashcards true false` && !/-d( |$)/.test(k)) || `${at} / ${k}`;
   });
   await check('community deck: the top card flips, and "study it" opens the flashcards signed out', async () => {
+    // Reduced motion: Edge can keep this tab hidden, and a hidden tab runs no animation.
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await send('Network.clearBrowserCookies'); await go(`/community/${deckId}`);
-    const f = await js(`${$}const v=()=>getComputedStyle(q('.face.b')).visibility,a=v();q('.fcard .ft').click();await new Promise((r)=>setTimeout(r,600));return [a,v(),q('.btns .btn').getBoundingClientRect().bottom<664].join()`);
+    const f = await js(`${$}const v=()=>getComputedStyle(q('.face.b')).visibility,a=v();q('.fcard .ft').click();await new Promise((r)=>setTimeout(r,100));return [a,v(),q('.btns .btn').getBoundingClientRect().bottom<664].join()`);
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await act(`${$}q('.btns .btn').click();`);
     const s = await js(`${$}return !$('st').hidden&&$('ov').hidden&&location.search==='?m=flashcards'`);
     return (f === 'hidden,visible,true' && s === true) || `${f} / ${s}`;
@@ -458,7 +461,8 @@ try {
     const kim = (await mockClerkSignIn(w, 'user_kim', 'Kim')).u;
     await go(`/study?u=${kim}`); await sleep(1500);
     const t = await js(`${$}const t=qa('article.set').find((a)=>a.textContent.includes('Share me'));return t?t.querySelector('.meta').textContent:'no tile'`), k = await js(keys);
-    const told = (await (await w.req('/me', ask)).text()).includes('<br>saved 1 time<');
+    // One press per share hands back the same live link, so the save made earlier counts too.
+    const told = (await (await w.req('/me', ask)).text()).includes('<br>saved 2 times<');
     return (/1 of 3 known/.test(t) && !k.includes('dimpy-cards-') && told) || `${t} / ${k} / ${told}`;
   });
   await check('guest: delete asks first, then clears the set from the browser; a missing set says so', async () => {
@@ -472,6 +476,41 @@ try {
     await act(`location.assign('${at}')`); await sleep(600);
     const r = [asked, left, await js(`${$}return location.pathname+'|'+q('.lost b').textContent`)].join('|');
     return r === 'true|0|/new|that set is not in this browser' || r;
+  });
+  // Sharing a set made without an account: only the press sends it, and its maker can update or stop the link.
+  await check('guest share: nothing is sent before the press; the link studies the set, updates, and ends with it', async () => {
+    await send('Network.clearBrowserCookies'); await go('/new'); posts.length = 0;
+    await js(`${$}$('title').value='Shared waves';const t=qa('.cardrow textarea');['wave','moves energy','crest','$h$ is the top','trough','the bottom'].forEach((v,i)=>{t[i].value=v});`);
+    await act(`${$}$('editor').requestSubmit();`);
+    const at = await js('return location.pathname');
+    await js(`${$}$('gsBtn').click()`);
+    if (posts.length) return `sent before the press: ${posts}`;
+    const url = await js(`${$}$('gsMake').click();await new Promise((r)=>setTimeout(r,500));return [$('gsUrl').value,$('gsMsg').textContent,$('devOnly').hidden,document.activeElement.id].join('|')`);
+    if (!/\/g\/[a-z0-9]{12}\|your link is ready\.\|true\|gsCopy$/.test(url) || posts.join() !== '/g') return `${url} posts: ${posts}`;
+    const link = new URL(url.split('|')[0]).pathname;
+    await act(`const d=JSON.parse(localStorage.getItem(K+'-d'));d.title='Shared waves 2';localStorage.setItem(K+'-d',JSON.stringify(d));location.reload()`);
+    const up = await js(`${$}$('gsBtn').click();$('gsUp').click();await new Promise((r)=>setTimeout(r,500));return $('gsMsg').textContent`);
+    await go(link);
+    const seen = await js(`${$}$('go').click();await new Promise((r)=>setTimeout(r,200));$('got').click();await new Promise((r)=>setTimeout(r,300));return [q('.top h1').textContent,D.cards.length,/katex/.test(D.cards[1].bh||''),$('gsMine').hidden,localStorage.getItem(K+'-d')].join('|')`);
+    await go(at);
+    await act(`${$}$('delBtn').click();$('delYes').click();`);
+    const left = await js("return Object.keys(localStorage).filter((k)=>k.startsWith('dimpy-share-')).length"), after = (await w.req(link)).status;
+    const r = [up, seen, left, after].join('|');
+    return r === 'updated. the link now has this version.|Shared waves 2|3|true|false||0|404' || r;
+  });
+  await check('guest share: after signing up, the link still works and its own page can stop it', async () => {
+    await go('/new');
+    await js(`${$}$('title').value='Shared later';const t=qa('.cardrow textarea');['a','b','c','d','e','f'].forEach((v,i)=>{t[i].value=v});`);
+    await act(`${$}$('editor').requestSubmit();`);
+    const link = await js(`${$}$('gsBtn').click();$('gsMake').click();await new Promise((r)=>setTimeout(r,500));return new URL($('gsUrl').value).pathname`);
+    const max = (await mockClerkSignIn(w, 'user_max', 'Max')).u;
+    await go(`/study?u=${max}`); await sleep(1500);
+    const moved = await js(`${$}return qa('a.tt').some((a)=>a.textContent==='Shared later')&&!Object.keys(localStorage).some((k)=>/^dimpy-cards-.*-d$/.test(k))`);
+    await go(link);
+    const mine = await js(`${$}return !$('gsMine').hidden`);
+    await act(`${$}$('gsStop').click();`);
+    const r = [moved, mine, (await w.req(link)).status].join('|');
+    return r === 'true|true|404' || r;
   });
 } finally {
   sock.close(); chrome.kill(); server.close();

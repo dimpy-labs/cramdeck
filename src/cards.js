@@ -42,7 +42,7 @@ export async function readShareLink(env, token, now = Date.now()) {
 // works. The long links made before keep working.
 export const setLink = (env, id) => `${env.PUBLIC_URL}/set/${id.slice(0, 8)}`;
 const CODE_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
-const shortCode = () => [...crypto.getRandomValues(new Uint8Array(10))].map((b) => CODE_ABC[b % CODE_ABC.length]).join('');
+export const shortCode = (n = 10) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => CODE_ABC[b % CODE_ABC.length]).join('');
 export async function readShortLink(db, code, now = Date.now()) {
   const r = db ? await db.prepare('SELECT owner, set_id, sh, until FROM share_links WHERE code = ?').bind(code).first() : null;
   return r && !(r.until && r.until < now) ? { uid: r.owner, id: r.set_id, sh: r.sh, until: r.until } : null;
@@ -232,6 +232,27 @@ const p=document.createElement('p'),esc=(t)=>{p.textContent=t;return p.innerHTML
 if($('st').hidden)overview();else if(mode==='flip'&&q[i]!=null){put($('front'),ask(q[i]),askH(q[i]));put($('back'),answer(q[i]),answerH(q[i]))}}catch(e){console.error(e)}}`;
 // What a texted deck link says under the title. raw.origin is set only for a deck anyone with the link can open.
 export const deckLine = (n) => `${n} flashcard${n === 1 ? '' : 's'}, free to study, no sign-up`;
+// Sharing a browser-kept set (src/guestshare.js). Nothing is sent before a press. dimpy-share-<set id> holds the link's
+// code, key and end date beside the set. It stays when the set moves into an account, so the link's own page can still
+// stop it from this browser (LINK_JS). A log out clears it.
+const GPOST_JS = `const GM={few:'a set needs at least 3 cards to share.',words:'the set name has a word we do not allow. change it, then share.',busy:'too many tries. wait a minute, then try again.',full:'too many sets are shared right now. try again later, or sign up free to share yours.',big:'this set is too big to share.',hidden:'this link was reported and is hidden, so its copy cannot be changed.',gone:'that link has already ended.',off:'sharing is not available right now.',net:'that did not go through. check your connection and try again.'};
+async function gsPost(path,body){try{return await(await fetch('/g'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})).json()}catch(e){return{ok:false,why:'net'}}}`;
+const GSHARE_JS = `const GS='dimpy-share-'+D.sid,gsUrl=()=>location.origin+'/g/'+gs.code,gsSay=(t)=>{$('gsMsg').textContent=t},gsSet=()=>({title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter}))});let gs=null;
+const gsSheet=Boolean(navigator.share)&&matchMedia('(pointer:coarse)').matches;async function gsSend(url,text){if(gsSheet)try{return await navigator.share({text,url})}catch(e){if(e.name==='AbortError')return}try{await navigator.clipboard.writeText(url);gsSay('link copied.')}catch(e){$('gsUrl').select();gsSay('copy the link above.')}}
+function gsDraw(){try{gs=JSON.parse(localStorage.getItem(GS));if(gs&&!(gs.until>Date.now())){localStorage.removeItem(GS);gs=null}}catch(e){gs=null}
+$('gsNew').hidden=$('devOnly').hidden=Boolean(gs);$('gsHas').hidden=$('devShared').hidden=$('delShared').hidden=!gs;if(!gs)return;
+$('gsUrl').value=gsUrl();document.querySelectorAll('[data-until]').forEach((e)=>{e.textContent=new Date(gs.until).toLocaleDateString([],{month:'long',day:'numeric'}).toLowerCase()})}
+async function gsDo(b,fn){if(b.disabled)return;b.disabled=true;gsSay('');try{await fn()}finally{b.disabled=false}}
+// Down, or already gone: true. The key is dropped only then, so a stop that did not go through can be tried again.
+async function gsEnd(){const r=await gsPost('/'+gs.code+'/stop',{key:gs.key});if(!r.ok&&r.why!=='gone')return GM[r.why]||GM.net;localStorage.removeItem(GS);gsDraw();return true}
+$('gsBtn').onclick=()=>{gsSay('');gsDraw();$('shareDlg').showModal()};
+$('gsMake').onclick=()=>gsDo($('gsMake'),async()=>{if(N<3)return gsSay(GM.few);const r=await gsPost('',gsSet());if(!r.ok)return gsSay(GM[r.why]||GM.net);
+try{localStorage.setItem(GS,JSON.stringify({code:r.code,key:r.key,until:r.until}))}catch(e){await gsPost('/'+r.code+'/stop',{key:r.key});return gsSay('this browser has no room to keep the link, so it was not made.')}gsDraw();gsSay('your link is ready.');$('gsCopy').focus()});
+if(gsSheet)$('gsCopy').textContent='send the link';$('gsCopy').onclick=()=>gsSend(gsUrl(),shareText(D.title,N));
+$('gsUp').onclick=()=>gsDo($('gsUp'),async()=>{const r=await gsPost('/'+gs.code,{key:gs.key,...gsSet()});if(r.why==='gone'){localStorage.removeItem(GS);gsDraw()}gsSay(r.ok?'updated. the link now has this version.':GM[r.why]||GM.net)});
+$('gsStop').onclick=()=>gsDo($('gsStop'),async()=>{const r=await gsEnd();gsSay(r===true?'stopped. the copy on our server is deleted.':r);if(r===true)$('gsMake').focus()});gsDraw();`;
+const LINK_JS = `for(const k of Object.keys(localStorage).filter((k)=>k.startsWith('dimpy-share-'))){let s=null;try{s=JSON.parse(localStorage.getItem(k))}catch(e){}if(!s||s.code!==D.link)continue;
+$('gsMine').hidden=false;$('gsStop').onclick=async()=>{const b=$('gsStop');b.disabled=true;const r=await gsPost('/'+D.link+'/stop',{key:s.key});if(r.ok||r.why==='gone'){localStorage.removeItem(k);return location.replace('/')}b.disabled=false;toast(GM[r.why]||GM.net,6000)}}`;
 export const cardsHtml = (raw, nonce) => { const { deck, math } = withMath(raw); const nav = raw.own ? { signed: true, back: { href: '/study', label: 'your sets' } } : raw.nav || { signed: false }; return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(deck.title)} · flashcards</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)"><meta name="robots" content="noindex">
@@ -242,7 +263,7 @@ ${CRAM_CSS}
 --due-bg:var(--accent);--due-ink:var(--btn-ink);--ink-disabled:color-mix(in srgb,var(--ink) 50%,var(--paper));--elev-1:0 2px 0 var(--shadow);
 --dur-instant:80ms;--dur-fast:140ms;--dur-flip:280ms;--ease-standard:cubic-bezier(.2,0,0,1);--ease-out:cubic-bezier(.16,1,.3,1);
 --rv-btn-h:4rem;--rv-btn-h-short:3.25rem;--rv-tint-hover:8%;--rv-tint-press:14%}
-.katex{font-size:1.05em}.katex-display{margin:.3em 0}
+.katex{font-size:1.05em}.katex .msupsub{-webkit-text-stroke:.3px currentColor}.katex-display{margin:.3em 0}
 .visp{border:1.5px solid var(--line2);border-radius:1.1rem;padding:1rem 1.1rem;background:var(--card);margin:.2rem 0 1rem}.visp b{display:block;font-size:1rem;font-weight:650;color:var(--ink);margin:0 0 .7rem}.visp p{margin:-.4rem 0 .8rem;font-size:.875rem;color:var(--muted);line-height:1.4}
 .visp form{margin:0}.vrow{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}.vrow input{flex:1;min-width:10rem;height:2.5rem;font:inherit;font-size:.9375rem;padding:0 1rem;border-radius:99px;border:1.5px solid var(--line2);background:var(--paper);color:var(--ink)}.vrow input:focus{outline:2px solid var(--hl-soft);border-color:var(--ink)}.vrow .b1,.vrow .b2{flex:none;height:2.5rem;min-height:0}
 @media (min-width:760px){.card{height:21rem}.card .s{font-size:1.6rem}.card .s.m{font-size:1.25rem}.grid{grid-template-columns:repeat(4,1fr)}}
@@ -303,7 +324,7 @@ ${PFP_CSS}
 .ostats{display:grid;gap:.75rem;grid-template-columns:1fr;margin:0 0 1rem}@media (min-width:560px){.ostats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .stat .chip{background:var(--card)}
 #terms{display:grid}.tg{font-size:.875rem;font-weight:650;margin:1rem 0 .3rem;padding-left:.6rem;border-left:3px solid var(--line2)}.tg.learn{border-color:var(--bad)}.tg.known{border-color:var(--good)}.tg:first-child{margin-top:0}
-.trow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) 2.75rem;gap:.8rem;align-items:center;border-bottom:1px solid var(--line);padding:.45rem 0;font-size:1rem;line-height:1.4;overflow-wrap:anywhere}.trow>span:first-child{font-weight:650}
+.trow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) 2.75rem;gap:.8rem;align-items:center;border-bottom:1px solid var(--line);padding:.45rem 0;font-size:1rem;line-height:1.4;overflow-wrap:anywhere}.trow>span:first-child{font-weight:650}.trow>span:has(.katex){min-width:0;overflow:auto hidden;padding:.1rem 0}
 .tstar{width:2.75rem;height:2.75rem;border:0;background:none;font-size:1.2rem;color:var(--line2);cursor:pointer}.tstar.on{color:var(--ink)}
 .acts2{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1.4rem 0 .6rem}.acts2 .chip{min-height:2.5rem}
 body.focus{background:var(--paper)}
@@ -329,6 +350,7 @@ body.focus{background:var(--paper)}
 #missedList{text-align:left;margin-top:1.4rem}#missedList .mh{font-size:.875rem;font-weight:650;color:var(--ink);margin:0 0 .3rem}.mrow{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
 #hint,#keys,#sync{display:none}
 #done{display:none;text-align:center;padding:1.2rem 0}#done h2{font-family:Fraunces,Georgia,serif;font-size:1.6rem;margin:0 0 .4rem}#done p{color:var(--ink2);margin:0 0 1rem}#done .row{flex-direction:column}#done .link{margin-top:.9rem}#done .keepit{color:var(--ink)}#done .keepit .link{margin:0;font:inherit;color:inherit}
+#shareDlg div>p{color:var(--muted);font-size:.875rem;line-height:1.45;margin:.2rem 0 .9rem}#gsUrl{width:100%;font:inherit;font-size:1rem;min-height:2.75rem;padding:0 .8rem;border-radius:.8rem;border:2px solid var(--line2);background:var(--paper);color:var(--ink);margin:0 0 .6rem}#gsHas .vrow{margin-top:.6rem}#gsMsg{margin:.9rem 0 0;color:var(--ink2)}#gsMsg:empty{display:none}
 /* Review (the chip in flashcards): again, hard, good and easy with when each comes back, in a bar at the bottom on phones. */
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .fbar .chip{flex:none;min-height:2.75rem;min-width:7.25rem;justify-content:center}
@@ -371,7 +393,8 @@ ${band({ signed: nav.signed, me: raw.me || nav.me || null, active: raw.own ? 'se
 <button class="b1 full" id="go" type="button">study</button>
 ${raw.keep ? '<p class="fine" style="margin:-.2rem 0 .8rem;text-align:center">free, no account needed</p>' : ''}
 <div id="modesHome"><div class="modes" id="modes" role="group" aria-label="study mode"><button data-m="flip" class="on">flashcards</button><button data-m="learn" id="learnBtn">learn</button><button data-m="match" id="matchBtn">match</button><button data-m="test" id="testBtn">test</button></div></div>
-${raw.device ? `<div class="plan keep"><div><b>this set is only in this browser</b><p>it won't show on your other devices, and clearing your browser data deletes it.</p></div><a class="b2 sm" href="/dimpyonboarding">sign up free</a></div>` : ''}
+${raw.device ? `<div class="plan keep"><div id="devOnly"><b>this set is only in this browser</b><p>it won't show on your other devices, and clearing your browser data deletes it.</p></div><div id="devShared" hidden><b>you shared a copy of this set</b><p>anyone with the link can study it until <span data-until></span>. your own set and progress are only in this browser.</p></div><a class="b2 sm" href="/dimpyonboarding">sign up free</a></div>` : ''}
+${raw.link ? `<div class="plan keep" id="gsMine" hidden><div><b>you shared this set</b><p>stopping deletes the copy on our server, and this link ends.</p></div><button class="b2 sm" id="gsStop" type="button">stop sharing</button></div>` : ''}
 <div class="ostats"><div class="stat"><b id="oKnown"></b><div class="meter"><i id="oKnownM"></i></div></div><div class="stat"><b id="oDue"></b><span id="oMin"></span></div>
 <div class="stat"><b id="oReadyB"></b><label class="chip" id="examChip">exam<input type="date" id="examIn" aria-label="exam date"></label><span id="oReady"></span></div></div>
 <div id="paceBox" hidden><p class="pace"><span id="pace"></span> <button class="link" id="planBtn" type="button" aria-expanded="false" aria-controls="planPanel">plan</button></p>
@@ -381,12 +404,13 @@ ${raw.device ? `<div class="plan keep"><div><b>this set is only in this browser<
 <h2 class="sec">terms <small id="tCount"></small></h2><div id="terms"></div>
 ${raw.own ? `<div class="acts2"><button class="b2 sm" id="shareBtn" type="button">share</button><a class="b2 sm" href="/study/edit/${esc(raw.own.id)}?back=${encodeURIComponent(raw.own.back)}">edit</a>${visChip(raw)}<button class="link" id="shareFor" type="button" aria-haspopup="dialog">link length</button></div>
 ${visPanel(raw)}` : ''}
-${raw.device ? `<div class="acts2"><a class="b2 sm" href="/new?edit=${esc(raw.device)}">edit</a><button class="b2 sm" id="delBtn" type="button" aria-haspopup="dialog">delete</button></div>` : ''}
+${raw.device ? `<div class="acts2"><button class="b2 sm" id="gsBtn" type="button" aria-haspopup="dialog">share</button><a class="b2 sm" href="/new?edit=${esc(raw.device)}">edit</a><button class="b2 sm" id="delBtn" type="button" aria-haspopup="dialog">delete</button></div>` : ''}
 ${raw.save ? '<div class="acts2"><button class="b2 sm" id="saveBtn" type="button">save to my sets</button></div>' : ''}
 ${raw.keep ? '<div class="acts2"><button class="b2 sm" data-keep type="button">sign up free to save it</button></div>' : ''}
 <div class="tools"><button class="link" id="exp">copy for quizlet or knowt</button><button class="link" id="anki">download for anki</button><button class="link" id="reset">reset progress</button></div>
 <div id="out" hidden><textarea id="ta" readonly></textarea></div>
-<p class="fine" id="sync"></p>
+<p class="fine" id="sync"></p>${raw.link ? `
+<form class="fine" method="post" action="/g/${esc(raw.link)}/report">copied from somewhere, or breaks the rules? <button class="link">report this set</button></form>` : ''}
 </div>${foot()}</main>
 ${nav.signed ? tabs(raw.own ? 'sets' : nav.active || '') : ''}
 </div>
@@ -416,11 +440,11 @@ ${raw.own ? `<dialog class="dlg" id="shareDlg" aria-labelledby="shareH"><button 
 <form method="post" action="/study"><input type="hidden" name="u" value="${esc(raw.own.u)}"><input type="hidden" name="act" value="share"><input type="hidden" name="v" value="cards:${esc(raw.own.id)}"><input type="hidden" name="back" value="/me">
 <div class="opts2">${[[1, '1 day'], [7, '7 days'], [30, '30 days'], [0, 'no end date']].map(([n, l]) => `<label><input type="radio" name="days" value="${n}"${n === SHARE_DEFAULT_DAYS ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
 <button class="b1 full">share</button></form><p>you can see or stop your links under <a href="/me">you</a>.</p></dialog>` : ''}
-${raw.device ? '<dialog class="dlg" id="delDlg" aria-labelledby="delH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="delH">delete this set?</h2><p>this deletes the set and your progress for good.</p><button class="b1 full" id="delYes" type="button">delete it</button></dialog>' : ''}
+${raw.device ? '<dialog class="dlg" id="delDlg" aria-labelledby="delH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="delH">delete this set?</h2><p>this deletes the set and your progress for good.<span id="delShared" hidden> its shared link ends too.</span></p><button class="b1 full" id="delYes" type="button">delete it</button></dialog><dialog class="dlg" id="shareDlg" aria-labelledby="shareH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="shareH">share this set</h2><div id="gsNew"><p>this puts a copy of the set on our server. anyone with the link can study it for 30 days, no account needed. then it is deleted.</p><button class="b1 full" id="gsMake" type="button">make the link</button></div><div id="gsHas" hidden><p>anyone with the link can study it until <span data-until></span>. edits you make here reach it only when you press update.</p><input type="text" id="gsUrl" readonly aria-label="link to share"><button class="b1 full" id="gsCopy" type="button">copy link</button><div class="vrow"><button class="b2 sm" id="gsUp" type="button">update the copy</button><button class="b2 sm" id="gsStop" type="button">stop sharing</button></div></div><p id="gsMsg" role="status"></p></dialog>' : ''}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div><div class="vh" id="sr" aria-live="polite"></div>
 <script nonce="${nonce}">
 ${FRAME_JS}
-${raw.own ? SHARE_JS : ''}
+${raw.own || raw.device ? SHARE_JS : ''}
 ${raw.device ? DEVICE_JS : ''}
 const MASCOT_SVG=${data(MASCOT)},D=${raw.device ? `deviceDeck(${data(raw.device)})` : data(deck)},K='dimpy-cards-'+(D.sid||location.pathname.split('/').pop().split('.')[1]),DAY=864e5,N=D.cards.length,TAB=String.fromCharCode(9),NL=String.fromCharCode(10),ROUND=7;holdFor(D.who||'');
 let S=JSON.parse(localStorage.getItem(K)||'{}'),order=D.cards.map((_,i)=>i),q=[],i=0,all=false,mode='flip',onlyStar=false,shuffled=false,known=0,missed=[],busy=false,termFirst=true,brw=false;
@@ -764,7 +788,7 @@ function overview(){const k=knownCount(),d=D.cards.filter((_,n)=>dueNow(n)).leng
 $('oDue').innerHTML='';$('oDue').append(d+' ');const s2=document.createElement('small');s2.textContent='due';$('oDue').append(s2);$('oMin').textContent=d?'about '+Math.max(1,Math.round(d/3))+' minute'+(Math.max(1,Math.round(d/3))===1?'':'s'):'nothing due. '+(nw?nw+' new card'+(nw===1?'':'s')+' to learn.':nextText()||'come back later.');
 const on=examDate()&&daysLeft()>0,rb=$('oReadyB');rb.innerHTML='';rb.append(on?readiness()+'% ':'no exam ');const s3=document.createElement('small');s3.textContent=on?'ready':'yet';rb.append(s3);
 $('oReady').textContent=on?'':examDate()?'that exam has passed. pick the next one.':'add your exam date and cramdeck paces you to it.';
-$('go').textContent='study '+(picked.size?(picked.size===1?'this chapter':picked.size+' chapters'):'')+': '+NAMES[lastMode()];chapters();terms()}
+$('go').textContent='study'+(picked.size?(picked.size===1?' this chapter':' '+picked.size+' chapters'):'')+': '+NAMES[lastMode()];chapters();terms()}
 function terms(){const box=$('terms');box.innerHTML='';const g={learn:[],none:[],known:[]};D.cards.forEach((_,n)=>{if(!inCh(n))return;const s=S[n];(s&&s.s>=2?g.known:s&&s.s?g.learn:g.none).push(n)});const studied=g.learn.length+g.known.length>0;
 [['learn','still learning'],['none','not studied yet'],['known','known']].forEach(([k,label])=>{if(!g[k].length)return;if(studied){const h=document.createElement('h3');h.className='tg '+k;h.textContent=label+' ('+g[k].length+')';box.append(h)}
 g[k].forEach((n)=>{const r=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span'),st=document.createElement('button');r.className='trow';put(a,D.cards[n].front,D.cards[n].fh);put(b,D.cards[n].back,D.cards[n].bh);
@@ -784,7 +808,10 @@ b.disabled=false;toast(j&&j.why==='full'?'you have 40 sets, the most an account 
 document.querySelectorAll('[data-keep]').forEach((b)=>{b.onclick=()=>{try{localStorage.setItem(K+'-d',JSON.stringify({keep:1,from:location.pathname.split('/')[2],title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter}))}))}catch(e){return toast('this browser has no room to keep the deck. sign in, then open it again to save it.',8000)}
 save.d=1;location.assign('/dimpyonboarding')}});
 addEventListener('popstate',(e)=>{const st=Boolean(e.state&&e.state.st);if(st!==!$('st').hidden)view(st,false)});
-${raw.device ? `$('delBtn').onclick=()=>$('delDlg').showModal();$('delYes').onclick=()=>{Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k));location.replace('/new')};deviceMath();
+${raw.link ? `${GPOST_JS}
+${LINK_JS}` : ''}${raw.device ? `${GPOST_JS}
+${GSHARE_JS}
+$('delBtn').onclick=()=>{gsDraw();$('delDlg').showModal()};$('delYes').onclick=async()=>{const y=$('delYes');if(y.disabled)return;y.disabled=true;gsDraw();if(gs){const r=await gsEnd();if(r!==true){y.disabled=false;$('delDlg').close();return toast('the shared link could not be stopped, so nothing was deleted. '+r,8000)}}Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k));location.replace('/new')};deviceMath();
 // Edited, deleted or moved to an account in another tab: start again from what is stored, never save over it.
 addEventListener('storage',(e)=>{if(e.key===null||e.key===K+'-d')location.reload()});addEventListener('pageshow',(e)=>{if(e.persisted)location.reload()});` : ''}
 pace();build();syncNote(Boolean(O));sync();
@@ -818,9 +845,10 @@ export const CRAM_MARK = '<svg class="cmark" viewBox="20 26 72 72" aria-hidden="
 export const CRAM_BRAND = `<div class="brand">${CRAM_MARK}cramdeck</div>`;
 
 // device: a set kept in the browser, whose page may load KaTeX from this address.
+// data: is the student's own uploaded profile picture, in the header.
 export const pageHeaders = (nonce, device = false) => ({
   'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
-  'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'${device ? " 'self'" : ''}; connect-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+  'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'${device ? " 'self'" : ''}; connect-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
 });
 
 // A set typed or pasted by the student (their plugins page): one card a line, the term and the definition split by a

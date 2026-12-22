@@ -27,7 +27,7 @@ test('the front page, /new and the community page show the picture', async () =>
   const { req } = await world();
   shows(await (await req('/')).text(), 'cramdeck', 'flashcards, learn, match and practice tests.');
   shows(await (await req('/new')).text(), 'make a flashcard set', 'type, paste or upload your notes and study right away. free, no sign-up.');
-  shows(await (await req('/community')).text(), 'cramdeck community', 'Free flashcard decks made by students. Search a class or topic, study any deck, or save a copy.');
+  shows(await (await req('/community')).text(), 'cramdeck community', 'Free flashcard decks for college classes. Search a class or topic, study any deck, or save a copy.');
 });
 
 test('a shared, published or crew link says what it is; a private set, its own link or a crew deck says nothing', async () => {

@@ -32,3 +32,11 @@ CREATE INDEX IF NOT EXISTS crew_decks_owner ON crew_decks (owner);
 CREATE TABLE IF NOT EXISTS share_links (code TEXT PRIMARY KEY, owner TEXT NOT NULL, set_id TEXT NOT NULL, sh TEXT NOT NULL,
   until INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, saves INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS share_links_owner ON share_links (owner);
+-- Sets shared without an account (cramdeck.fyi/g/<code>, src/guestshare.js): a copy the maker put up by pressing share,
+-- for 30 days. del is the hash of the key their browser holds, size the bytes of cards. guest_reports: which account
+-- reported a link, '' for everyone signed out together. Both go when the link ends or is stopped.
+CREATE TABLE IF NOT EXISTS guest_shares (code TEXT PRIMARY KEY, title TEXT NOT NULL, n INTEGER NOT NULL, size INTEGER NOT NULL,
+  del TEXT NOT NULL, at INTEGER NOT NULL, until INTEGER NOT NULL, reports INTEGER NOT NULL DEFAULT 0,
+  hidden INTEGER NOT NULL DEFAULT 0, cards TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS guest_shares_until ON guest_shares (until);
+CREATE TABLE IF NOT EXISTS guest_reports (code TEXT NOT NULL, by TEXT NOT NULL, PRIMARY KEY (code, by));

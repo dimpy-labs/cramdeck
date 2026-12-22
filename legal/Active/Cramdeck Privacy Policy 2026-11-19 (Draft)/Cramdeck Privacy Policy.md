@@ -10,7 +10,7 @@ covers Cramdeck. Dimpy's own privacy policy (meetdimpy.us/privacy) covers your t
 ## 1. Who Cramdeck is for
 
 You use Cramdeck with your Dimpy account, your Clerk sign-in (email or Google), or your Google account. Either way it is for people 18 or older in the
-United States. Without an account you can make a set and study it in your own browser, study a community deck, or study a set someone sent you a share link to (section 2).
+United States. Without an account you can make a set and study it in your own browser, share a copy of it with a link, study a community deck, or study a set someone sent you a share link to (section 2).
 
 ## 2. What we collect
 
@@ -48,7 +48,7 @@ What the app's company does with what it reads is covered by its own privacy pol
 and rating of its last 12 reviews (whether each was graded in review or with the two buttons, and any limit your exam
 date put on it) with a mark on any you undid, how many times you forgot it, when it is next due and
 whether you starred it. It is kept with your account when you study a set opened from your study page or from a link
-Dimpy sent you, so another phone or computer picks up where you left off. A community deck you study before signing in is added to your account as your own set, with your progress on it, the next time your study page opens in that browser while you are signed in. The copy in that browser is then removed. A set you make before signing in works the same way: its cards and your progress stay in that browser and are not sent to us until your study page opens there while you are signed in. A set you study from someone's share link is added to your account only when you press the button to save it, with the progress you made in that browser. If you are not signed in when you press it, on a share link or a community deck, it is added the next time your study page opens in that browser while you are signed in. While you are signed in, your browser also keeps a copy on your
+Dimpy sent you, so another phone or computer picks up where you left off. A community deck you study before signing in is added to your account as your own set, with your progress on it, the next time your study page opens in that browser while you are signed in. The copy in that browser is then removed. A set you make before signing in works the same way: its cards and your progress stay in that browser and are not sent to us until your study page opens there while you are signed in, unless you press share on it, which sends us a copy of its cards but not your progress (see "Sharing a set without an account" below). A set you study from someone's share link is added to your account only when you press the button to save it, with the progress you made in that browser. If you are not signed in when you press it, on a share link or a community deck, it is added the next time your study page opens in that browser while you are signed in. While you are signed in, your browser also keeps a copy on your
 device, with the id of the account it belongs to. With it we keep the hours you studied in (the last 1,000), to count your study streak, and your study settings
 (each set's exam plan, the mode you used last and whether review is on, how you sort your sets and whether your streak
 is hidden), so they follow you to another device. With
@@ -73,6 +73,17 @@ People outside the crew see none of it. If you text Dimpy, Dimpy may text you wh
 when you stop it. We also count how many times a link is opened and how many times the set is saved from it, to show you
 on your "you" page and to see whether share links get used. These are totals only: we do not keep who opened a link or
 saved from it.
+
+**Sharing a set without an account:** a set you make without an account is sent to us only if you press share on it and
+then "make the link". We then store a copy of its title and cards, how many cards it has and their size, when the link was made and when
+it ends (30 days later), how many times it was reported and whether it is hidden. We do not store your name, your internet address or
+anything else that says who made it. Anyone with the link can study the copy and save their own. Your browser keeps a
+key to the link, and we store only a one-way code of that key. With the key, that browser can replace the copy with your latest version, which does
+not change the end date, or stop sharing, which deletes the copy at once. Making a link or replacing its copy also counts toward
+a limit for each internet address, which Cloudflare counts for us by the minute and we do not store. Anyone can report such a link. If you
+are signed in when you report it, we keep which account did it, so each account counts once; reports from people who are not signed in count as one
+report together, and we keep nothing about who they were. A link with three reports is hidden. When a link is first reported, and
+again when it is hidden, we get an email with the link and the number of reports, never who reported it.
 
 **Cookies and your browser:** after you open your study page or a set from a link Dimpy sent you, Cramdeck keeps your
 study page token in one cookie on cramdeck.fyi for 30 days, so your sets keep opening on that browser. It is not used
@@ -114,7 +125,7 @@ business, in which case this policy continues to apply to it.
 Search engines such as Google may list Cramdeck's front page, the guide to connecting an AI app, this policy, the terms
 and the community pages. That includes each published deck, with its cards and the display name and picture of the
 student who published it. Unpublishing a deck takes its page down; a search engine may take a while to drop it. Your
-study page, your sets, share links and crews ask search engines not to list them.
+study page, your sets, share links (with or without an account) and crews ask search engines not to list them.
 
 ## 6. How long we keep it
 
@@ -122,9 +133,11 @@ study page, your sets, share links and crews ask search engines not to list them
 |---|---|
 | Study sets | You delete them, you make a 41st (the oldest goes), or your Dimpy account is deleted |
 | Your progress kept with your account | Deleted with its set or your account. The copy in your browser stays on your device until you log out, another account signs in there, or you clear it |
-| A set you make without an account | Only in the browser you made it in, until you delete it there, clear that browser's data or sign in, which moves it to your account (if your account already has 40 sets, it stays in that browser until there is room). Logging out, or a different account signing in on that browser, also deletes it. Some browsers clear it by themselves when you have not visited for a while |
+| A set you make without an account | Unless you share it, only in the browser you made it in, until you delete it there, clear that browser's data or sign in, which moves it to your account (if your account already has 40 sets, it stays in that browser until there is room). Logging out, or a different account signing in on that browser, also deletes it. Some browsers clear it by themselves when you have not visited for a while |
 | The hours you studied in (for your streak) | The last 1,000 are kept; deleted with your account |
 | A share link and its totals | The end you picked, you stop sharing, or the set is deleted |
+| The copy of a set you share without an account, and its reports | You press "stop sharing" or delete the set in the browser that made the link, or the link's 30 days end. The link stops working when the 30 days end, and the copy is deleted the next time anyone makes, opens, updates or stops one of these links. Signing in does not end the link |
+| The key to that link, in your browser | You stop sharing, you open the set there after the link ended, you log out, a different account signs in there, or you clear that browser's data. Without the key the link works until its 30 days end |
 | Your profile name and picture | You change them, or your account is deleted |
 | A published deck (with your name and picture) | You unpublish it, delete the set or delete your account |
 | Which accounts saved or reported a deck | The deck comes down |
@@ -148,6 +161,9 @@ study page, your sets, share links and crews ask search engines not to list them
   take decks out or end the crew.
 - **Change your name or picture:** "edit profile" on your study page. Your published decks show the change at once.
 - **Stop a share link:** on your study page, under "shared links". It stops working at once.
+- **Stop a link you made without an account:** in the browser that made it, press share on the set and then "stop sharing", or
+  delete the set there. If you have signed in since, open the link itself in that browser and press "stop sharing". The copy is
+  deleted at once. Copies other people already saved stay in their accounts. If that browser no longer has the key, email us the link and we will delete it.
 - **Disconnect an AI app:** on your "you" page, under "claude and chatgpt". It loses access at once.
 - **Log out:** on your study page.
 - **Delete everything:** with a Clerk or Google account, "delete my account" at the bottom of your study page. With Clerk it
@@ -158,7 +174,7 @@ study page, your sets, share links and crews ask search engines not to list them
 ## 8. Security
 
 A set's own link opens only for you, with your study page token. Share links are signed, so their end date can't be
-changed, and they stop working when they end, when you stop them or when the set is deleted. Each account's data is kept
+changed, and they stop working when they end, when you stop them or when the set is deleted. A link made without an account has a long random code instead. Each account's data is kept
 in its own separate database. No system is perfectly secure, so we can't promise that nothing will ever go wrong. If a
 breach affects your information, we will notify you and the authorities as the law requires.
 

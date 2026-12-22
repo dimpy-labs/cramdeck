@@ -9,13 +9,13 @@ import { cardHtml, plainMath } from './math.js';
 export const COMMUNITY_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" };
 
-// Pages search engines may list: the community and its decks, /connect, /privacy and /terms.
+// Pages search engines may list: the community and its decks, /connect, /guides, /privacy and /terms.
 export const INDEXED_HEADERS = Object.fromEntries(Object.entries(COMMUNITY_HEADERS).filter(([k]) => k !== 'x-robots-tag'));
 
 // A page with a formula drawn on it (cardHtml) also gets KaTeX's stylesheet, and a CSP that allows it. Text from a card
 // is escaped, so it can never look like either tag.
 const KATEX = '<link rel="stylesheet" href="/katex/katex.min.css">';
-const withKatex = (html) => html.includes('<span class="katex') ? html.replace('<style>', `${KATEX}<style>.katex{font-size:1.05em}.katex-display{margin:.3em 0}.list li b .katex,.list li b .katex span{color:inherit}.list li>:has(.katex){min-width:0;overflow:auto hidden;padding:.1rem 0}`) : html;
+const withKatex = (html) => html.includes('<span class="katex') ? html.replace('<style>', `${KATEX}<style>.katex{font-size:1.05em}.katex .msupsub{-webkit-text-stroke:.3px currentColor}.katex-display{margin:.3em 0}.list li b .katex,.list li b .katex span{color:inherit}.list li>:has(.katex){min-width:0;overflow:auto hidden;padding:.1rem 0}`) : html;
 export const deckHeaders = (html) => html.includes(KATEX) ? { ...INDEXED_HEADERS, 'content-security-policy': INDEXED_HEADERS['content-security-policy'].replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") } : INDEXED_HEADERS;
 
 export { pfp, PFP_CSS, MASCOT };
@@ -82,7 +82,7 @@ export function communityHtml({ rows = [], q = '', s = '', sort = 'saved', subje
   const empty = q || s
     ? `<p class="empty">nothing matches "${esc([q, s].filter(Boolean).join(' · '))}" yet. publish one of yours from your set page, or <a href="${link({})}">see everything</a>.</p>`
     : `<div class="empty-s">${MASCOT}<h3>no decks published yet</h3><p>publish one of yours from your set page and it shows up here.</p><a class="btn dark" href="${signed ? '/study' : '/dimpyonboarding'}">${signed ? 'go to my sets' : 'sign in'}</a></div>`;
-  return page({ title: 'cramdeck community', index: origin && `${origin}/community`, desc: 'Free flashcard decks for college classes. Search a class or topic, study any deck, or save a copy.', signed, me, active: 'community', h1: 'community', sub: 'free decks from students and cramdeck. study any, or save a copy.', body: `
+  return page({ title: 'cramdeck community', index: origin && `${origin}/community`, desc: 'Free flashcard decks for college classes. Search a class or topic, study any deck, or save a copy.', signed, me, active: 'community', h1: 'community', sub: 'free decks for college classes. study any, or save a copy.', body: `
 <form class="find" method="get" action="/community" role="search"><div class="frow"><input type="search" name="q" value="${esc(q)}" placeholder="search a class, a topic, a term" aria-label="search decks" maxlength="60"><button>search</button></div>
 <details class="filt"><summary class="chip">filters${(s ? 1 : 0) + (sort === 'new' ? 1 : 0) ? ` <small>${(s ? 1 : 0) + (sort === 'new' ? 1 : 0)}</small>` : ''}</summary><div class="fpanel">
 <label class="fl" for="fs">class or subject</label><select id="fs" name="s"><option value="">all of them</option>${subs.map((x) => `<option value="${esc(x.s)}"${x.s === s ? ' selected' : ''}>${esc(x.s)}${x.n ? ` (${x.n})` : ''}</option>`).join('')}</select>

@@ -12,11 +12,13 @@ import { katexAsset } from './math.js';
 import { vendorAsset, VENDOR } from './vendor.js';
 import { IMPORTER_JS } from './importer.js';
 import { mcpRoute, MCP_COOKIE, dropReturn } from './mcp.js';
+import { makeGuest, updateGuest, stopGuest, readGuest, reportGuest } from './guestshare.js';
 import { search, subjects, listed, getDeck, countSave, report, tellReport, cleanName, HIDE_AT } from './library.js';
 import { myCrews, isMember, getCrew, crewByCode, crewPage, makeCrew, joinCrew, addDeck, getDeck as crewDeck, removeDeck, setExam, leave, removeMember, endCrew } from './crews.js';
 import { crewsHtml, crewHtml, crewJoinHtml, crewNewHtml } from './crewshtml.js';
 import { communityHtml, deckHtml, deckHeaders, COMMUNITY_HEADERS, INDEXED_HEADERS } from './community.js';
 import { connectHtml } from './connect.js';
+import { GUIDES, guidesHtml, guideHtml } from './guides.js';
 import { ICON_180, ICON_512 } from './cramicon.js';
 import { PREVIEW } from './previewpic.js';
 import { legalHtml, addressHtml, addressToken, addressOk } from './legal.js';
@@ -59,9 +61,10 @@ const readCapped = async (req, max) => {
 };
 // POST /signin per visitor IP, through the SIGNIN_LIMIT rate limit binding (wrangler.toml). It fails open: no binding
 // (the tests, smoke), no CF-Connecting-IP header, or a limit() that throws all let the request through.
-const tooMany = async (env, req) => {
-  const ip = req.headers.get('cf-connecting-ip');
-  try { return Boolean(env.SIGNIN_LIMIT && ip && !(await env.SIGNIN_LIMIT.limit({ key: ip })).success); } catch { return false; }
+// share: putting up a copy of a set without an account, under the tighter SHARE_LIMIT; one IPv6 network counts as one visitor.
+const tooMany = async (env, req, share = false) => {
+  const ip = req.headers.get('cf-connecting-ip'), lim = (share && env.SHARE_LIMIT) || env.SIGNIN_LIMIT;
+  try { return Boolean(lim && ip && !(await lim.limit({ key: share ? `share:${ip.split('::')[0].split(':').slice(0, 4).join(':')}` : ip })).success); } catch { return false; }
 };
 // What Dimpy may ask, all about one of its members (src/account.js has each), through the CramdeckInternal RPC
 // entrypoint (src/worker.js), never a public path. The kill switch stops it too. Returns a plain value.
@@ -79,7 +82,7 @@ export async function fromDimpy(env, name, b) {
 // An address with a token (?u= or ?o=, the sign in confirm) is never kept. A new cache name drops every older cache
 // on activate (P3-L3), so no copy kept by an older worker (which could hold a token address) stays.
 const SW = `const C='dimpy-study-v2';
-const mine=(u)=>u.origin===location.origin&&!u.searchParams.has('u')&&!u.searchParams.has('o')&&(/^\\/study$/.test(u.pathname)||/^\\/cards\\/[^/]+$/.test(u.pathname)||/^\\/set\\/[0-9a-f]{8}$/.test(u.pathname)||/^\\/s\\/[a-z0-9]{10}$/.test(u.pathname)||/^\\/new\\/[0-9a-f]{12}$/.test(u.pathname)||/^\\/vendor\\/\\d+\\/(katex|contrib\\/mhchem)\\.mjs$/.test(u.pathname)||/^\\/(katex|fonts)\\//.test(u.pathname)||/^\\/img\\/study-icon(-512)?\\.png$/.test(u.pathname));
+const mine=(u)=>u.origin===location.origin&&!u.searchParams.has('u')&&!u.searchParams.has('o')&&(/^\\/study$/.test(u.pathname)||/^\\/cards\\/[^/]+$/.test(u.pathname)||/^\\/set\\/[0-9a-f]{8}$/.test(u.pathname)||/^\\/s\\/[a-z0-9]{10}$/.test(u.pathname)||/^\\/new\\/[0-9a-f]{12}$/.test(u.pathname)||/^\\/g\\/[a-z0-9]{12}$/.test(u.pathname)||/^\\/vendor\\/\\d+\\/(katex|contrib\\/mhchem)\\.mjs$/.test(u.pathname)||/^\\/(katex|fonts)\\//.test(u.pathname)||/^\\/img\\/study-icon(-512)?\\.png$/.test(u.pathname));
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',(e)=>e.waitUntil(caches.keys().then((k)=>Promise.all(k.filter((x)=>x!==C).map((x)=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',(e)=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||!mine(u))return;
@@ -191,11 +194,17 @@ async function route(req, env, url, ctx) {
     // Every page meant for search engines, and every community deck that is up.
     let decks = [];
     try { decks = env.INDEX ? await listed(env.INDEX) : []; } catch { decks = []; }
-    const urls = ['/', '/new', '/community', '/connect', '/privacy', '/terms', ...decks.map((id) => `/community/${id}`)];
+    const urls = ['/', '/new', '/community', '/connect', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`), '/privacy', '/terms', ...decks.map((id) => `/community/${id}`)];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${origin}${u}</loc></url>`).join('\n')}\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
   }
   // How to add Cramdeck to Claude or ChatGPT (src/connect.js).
   if (get && url.pathname === '/connect') return new Response(connectHtml({ origin, signed: Boolean(cookieOf(req, OWN)), me: await profOf(cookieOf(req, OWN)) }), { headers: INDEXED_HEADERS });
+  // The help pages (src/guides.js). An unknown slug falls through to the 404.
+  const guide = get && url.pathname.match(/^\/guides(?:\/([a-z0-9-]+))?$/);
+  if (guide) {
+    const o = { origin, signed: Boolean(cookieOf(req, OWN)), me: await profOf(cookieOf(req, OWN)) }, html = guide[1] ? guideHtml(guide[1], o) : guidesHtml(o);
+    if (html) return new Response(html, { headers: INDEXED_HEADERS });
+  }
   // Up to three of the most saved community decks for the front page strip (none if the library is empty or down).
   // The deck TRY_DECK names, if it is set and that deck is up ("try a deck first").
   const tryDeck = async (env) => { try { return (await getDeck(env.INDEX, env.TRY_DECK || ''))?.id; } catch { return undefined; } };
@@ -498,6 +507,36 @@ async function route(req, env, url, ctx) {
     if (mine[1]) return new Response(cardsHtml({ title: 'your set', cards: [], device: mine[1], nav: { signed: false, back: { href: '/new', label: 'your sets' } } }, n), { headers: pageHeaders(n, true) });
     const { 'x-robots-tag': _, ...headers } = editorHeaders(n);
     return new Response(editorHtml({}, '', n, null, '', { origin, lost: url.searchParams.get('why') === 'lost' }), { headers });
+  }
+  // A copy of such a set, put up by its maker's press on share (src/guestshare.js): POST /g makes the link, /g/<code>
+  // opens it, and the key only that browser holds updates it (POST /g/<code>) or takes it down (/stop). Anyone can
+  // report it. With no table yet, or a database error, making one says so and a link says it is not here.
+  const gl = url.pathname.match(/^\/g(?:\/([a-z0-9]{12})(?:\/(stop|report))?)?$/);
+  if (gl && (get || req.method === 'POST')) {
+    const [, code, act] = gl, down = (e) => { console.error(`guest link failed: ${e?.message || ''}`); return null; };
+    if (get) {
+      const d = code && !act ? await readGuest(env.INDEX, code).catch(down) : null;
+      if (!d) return gone('Nothing here', 'This link has ended, or it was never one.');
+      const n = nonce(), viewer = (await who(env, cookieOf(req, OWN)))[0] || '';
+      return new Response(cardsHtml({ ...d, who: viewer, save: Boolean(viewer), keep: !viewer, link: code }, n), { headers: pageHeaders(n) });
+    }
+    if (!sameSite(req, env)) return new Response('Not allowed', { status: 403 });
+    const slow = await tooMany(env, req, !act);
+    if (act === 'report') {
+      if (slow) return gone('Too many tries', 'Wait a minute, then report it again.', 429);
+      const c = cookieOf(req, OWN), [uid] = c ? await live(env, c) : [];
+      const r = await reportGuest(env.INDEX, code, uid || '').catch(down);
+      if (r && (r.reports === 1 || r.hidden)) await tellReport(env, { url: `${origin}/g/${code}`, reports: r.reports, hidden: r.hidden, what: 'set shared without an account' });
+      return gone('Thanks', 'We got your report and will look at that set.', 200);
+    }
+    const say = (r, status = r.ok ? 200 : 400) => Response.json(r, { status, headers: { 'cache-control': 'no-store' } });
+    if (slow) return say({ ok: false, why: 'busy' }, 429);
+    const t = await readCapped(req, 1000000);
+    if (t === null) return say({ ok: false, why: 'big' }, 413);
+    let b = null;
+    try { b = JSON.parse(t); } catch { b = null; }
+    const r = await (act ? stopGuest(env.INDEX, code, b?.key) : code ? updateGuest(env.INDEX, code, b) : makeGuest(env.INDEX, b)).catch(down);
+    return r ? say(r) : say({ ok: false, why: 'off' }, 503);
   }
   // The old GET changes nothing now: to the log out button, or the front page.
   if (get && url.pathname === '/logout') return go(cookieOf(req, OWN) ? '/me' : '/');

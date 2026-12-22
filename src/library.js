@@ -115,11 +115,11 @@ export async function report(db, id, by) {
 // Emails whoever runs this Cramdeck when a community deck is first reported and when it is hidden: its link and the
 // count, no title and no reporter. Missing the MAIL binding or REPORT_TO it says nothing, and a failed send never
 // stops the report.
-export async function tellReport(env, { url, reports, hidden }) {
+export async function tellReport(env, { url, reports, hidden, what = 'community deck' }) {
   if (!env.MAIL || !env.REPORT_TO) return;
   try {
     await env.MAIL.send({ from: env.REPORT_FROM, to: env.REPORT_TO,
-      subject: hidden ? 'Cramdeck: a community deck is now hidden' : 'Cramdeck: a community deck was reported',
+      subject: `Cramdeck: a ${what} ${hidden ? 'is now hidden' : 'was reported'}`,
       text: `${url}\n\nReports: ${reports}.${hidden ? ' It is hidden until it is restored or removed.' : ''}` });
   } catch (e) { console.error(`report email failed ${e?.code || ''}`); }
 }

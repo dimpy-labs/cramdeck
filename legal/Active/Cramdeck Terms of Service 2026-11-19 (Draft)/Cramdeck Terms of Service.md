@@ -11,7 +11,7 @@ business as Dimpy Labs ("we" or "us"). By using Cramdeck you agree to these term
 ## 2. What Cramdeck is
 
 Study sets with flashcards, learn, match, practice tests, spaced review and an exam readiness estimate. Cramdeck is free.
-You log in with your Dimpy account, through Clerk (email or Google), or with your Google account. You can also make and study a set without logging in; it is then kept only in your browser, and we cannot get it back if that browser loses it. With Dimpy, Dimpy's own terms (meetdimpy.us/terms) apply to
+You log in with your Dimpy account, through Clerk (email or Google), or with your Google account. You can also make and study a set without logging in; it is then kept only in your browser unless you share it, and we cannot get it back if that browser loses it. Sharing it puts a copy on our server for 30 days, or until you stop sharing. With Dimpy, Dimpy's own terms (meetdimpy.us/terms) apply to
 Dimpy, including anything you ask Dimpy to make for Cramdeck and any plan you pay for there.
 
 ## 3. Readiness is an estimate
@@ -36,7 +36,8 @@ If you break these rules, we may remove a set or stop your access.
 Your sets stay yours. You let us store and show them to run Cramdeck for you, and to show a set to anyone you give a
 share link to, until the link ends or you stop it. A set's own link opens only for you. Anyone with a share link can
 study the set, so share only what you are fine with them seeing. If they have an account or make one, they can save the set to their own
-account as a copy, and that copy stays theirs after the link ends. Only put in a set content you made or have the right
+account as a copy, and that copy stays theirs after the link ends. The same goes for a link you make without an account. Anyone can report such a
+link, we may hide or remove it, and one with three reports is hidden. Only put in a set content you made or have the right
 to use.
 
 **Connected AI apps.** If you connect an app such as Claude or ChatGPT, you let it act for you: read your sets and

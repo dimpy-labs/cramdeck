@@ -93,14 +93,14 @@ ${act}</div>${foot()}</main></body></html>`;
 
 // How a set leaves Quizlet, from its help page (checked 2026-12-22 through web search, the page refuses scripts):
 // https://help.quizlet.com/hc/en-us/articles/360034345672-Exporting-your-sets. The editor shows the same steps.
-export const QUIZLET_STEPS = '<li>on quizlet.com, open <b>your library</b> and pick a set you made.</li><li>open the <b>more</b> menu and choose <b>export</b>.</li><li>leave the settings as they are and press <b>copy text</b>.</li>';
+export const QUIZLET_STEPS = '<li>on a computer, open quizlet.com, then <b>your library</b>, and pick a set you made.</li><li>open the <b>more</b> menu and choose <b>export</b>.</li><li>leave the settings as they are and press <b>copy text</b>.</li>';
 
 // The front door of the Cramdeck address (spec 7.1): what it is, and "log in with dimpy", which is a text to Dimpy. Dimpy texts
 // back their own study link, so there are no passwords and no separate sign-in database. decks: up to 3 real published
 // community decks for the strip (none: the strip is left out).
 export function landingHtml(env, decks = []) {
   const base = env.PUBLIC_URL ? esc(env.PUBLIC_URL.replace(/\/$/, '')) : '';
-  const strip = decks.length ? `<section class="lsec" aria-labelledby="h-comm"><div class="sech"><h2 id="h-comm">decks other students made</h2><a class="more" href="/community">see them all</a></div>
+  const strip = decks.length ? `<section class="lsec" aria-labelledby="h-comm"><div class="sech"><h2 id="h-comm">decks to study now</h2><a class="more" href="/community">see them all</a></div>
 <div class="cds">${decks.slice(0, 3).map((d) => `<a class="cd" href="/community/${esc(d.id)}"><b>${esc(d.title)}</b>${d.subject ? `<span class="subj">${esc(d.subject)}</span>` : ''}<span class="meta">${Number(d.n) || 0} cards${d.saves ? ` · saved ${Number(d.saves)}×` : ''}</span></a>`).join('')}</div></section>` : '';
   // "try a deck first" opens on a card: env.TRY_DECK (src/index.js passes it only while that deck is up), else the top deck.
   const tryId = env.TRY_DECK || decks[0]?.id, tryHref = tryId ? `/community/study.${esc(tryId)}?m=flashcards` : '/community';
@@ -162,12 +162,12 @@ ${FLIP_CSS}
 <div class="chips"><span>flashcards</span><span>learn</span><span>match</span><span>test</span></div>
 <div class="tiles"><div class="tile2"><b>8 due</b><span>today, about 3 minutes</span></div><div class="tile2"><b>72% ready</b><div class="bar"><i></i></div><span>exam thursday. crunch mode starts monday</span></div></div>
 </div></section>
-<section class="lsec" aria-labelledby="h-how"><h2 id="h-how">how it works</h2><div class="steps"><div><i>1</i><b>make a set</b><span>type it, paste it from your notes, or bring it over from quizlet, knowt or anki.</span></div>
+<section class="lsec" aria-labelledby="h-how"><h2 id="h-how">how it works</h2><div class="steps"><div><i>1</i><b>make a set</b><span>type it, paste it from your notes, or <a href="#h-quizlet">bring it over from quizlet</a>, knowt or anki.</span></div>
 <div><i>2</i><b>study a little each day</b><span>flashcards, learn, match and practice tests. what you miss comes back first.</span></div>
 <div><i>3</i><b>walk in ready</b><span>see how ready you are before the exam. the last 3 days go to your weakest cards.</span></div></div></section>
 <section class="lsec qz" aria-labelledby="h-quizlet"><div><h2 id="h-quizlet">bring your quizlet set</h2><p>copy your cards out of quizlet and paste them here. no sign-up needed, and pasting sends nothing to us.</p><p>quizlet only exports sets you made yourself, and only on its website. pictures don't come along. a set here holds up to 300 cards.</p></div>
 <div class="grp"><ol>${QUIZLET_STEPS}</ol><a class="btn dark" href="/new?paste=quizlet">paste your set</a><p>text exports from knowt and anki paste in the same way. anki deck files (.apkg) don't.</p></div></section>
-<section class="lsec" aria-labelledby="h-crew"><div class="grp"><h2 id="h-crew">study with your class</h2><p>make a crew, share your decks and set one exam date for everyone.</p></div></section>
+<section class="lsec" aria-labelledby="h-crew"><div class="grp"><h2 id="h-crew">study with your class</h2><p><a href="/crews/new">make a crew</a>, share your decks and set one exam date for everyone.</p></div></section>
 ${strip}
 <section class="lsec" aria-labelledby="h-oss"><div class="grp oss"><div><h2 id="h-oss">free and open source</h2><p>these cost nothing today, with no daily study limit and no card or payment details asked for.</p><div class="chips"><span>making sets</span><span>flashcards</span><span>learn</span><span>match</span><span>practice tests</span><span>spaced review</span><span>exam plan</span><span>crews</span><span>sharing</span><span>paste from quizlet, knowt or anki</span></div><p>an account holds 40 sets of up to 300 cards. no ads, no trackers. the code is on github under the mit license.</p></div><a class="ossb" href="https://github.com/dimpy-labs/cramdeck" rel="noopener">${GITHUB_I}view on github</a></div></section>
 </div>${foot()}</main></body></html>`;

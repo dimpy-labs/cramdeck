@@ -62,6 +62,7 @@ test('nothing in a card can break out of the page or run script', () => {
   assert.equal((html.match(/<script/g) || []).length, 1);
   assert.match(html, /<script nonce="n0nce">/);
   assert.match(pageHeaders('n0nce')['content-security-policy'], /script-src 'nonce-n0nce'/);
+  assert.match(pageHeaders('n0nce')['content-security-policy'], /img-src 'self' data: /); // an uploaded profile picture in the header
 });
 
 test('the page schedules with FSRS-6: all Good gives 2, 11, 46, 163 days; a miss brings it back now and cuts its memory', async () => {

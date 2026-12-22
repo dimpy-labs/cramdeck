@@ -28,7 +28,7 @@ export const FLIP_CSS = `.fcard{position:relative;display:block;height:13.5rem;p
 export const FOOT_CSS = `.foot{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.3rem 1rem;padding:2.6rem 1rem .6rem;margin-top:auto;font-size:.8125rem;color:var(--muted)}
 .foot nav{display:flex;gap:1rem}.foot a{color:var(--muted);text-decoration:none}.foot a:hover{color:var(--ink);text-decoration:underline}
 .labs{display:inline-flex;align-items:center;gap:.35rem}.labs svg{width:1rem;height:1rem;opacity:.75}.labs path{fill:currentColor}`;
-export const foot = (legal = true) => `<footer class="foot"><a class="labs" href="https://dimpylabs.us">${LABS_MARK}<span>a dimpy labs product</span></a>${legal ? '<nav aria-label="legal"><a href="https://github.com/dimpy-labs/cramdeck" rel="noopener">open source</a><a href="/privacy">privacy</a><a href="/terms">terms</a></nav>' : ''}</footer>`;
+export const foot = (legal = true) => `<footer class="foot"><a class="labs" href="https://dimpylabs.us">${LABS_MARK}<span>a dimpy labs product</span></a>${legal ? '<nav aria-label="legal"><a href="/guides">guides</a><a href="https://github.com/dimpy-labs/cramdeck" rel="noopener">open source</a><a href="/privacy">privacy</a><a href="/terms">terms</a></nav>' : ''}</footer>`;
 
 const ICONS = {
   sets: '<rect x="3" y="8" width="15" height="12" rx="2.2"/><path d="M7 4.6h11.5a2.5 2.5 0 0 1 2.5 2.5V16"/>',
