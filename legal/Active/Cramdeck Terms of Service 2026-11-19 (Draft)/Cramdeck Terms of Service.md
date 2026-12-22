@@ -11,7 +11,7 @@ business as Dimpy Labs ("we" or "us"). By using Cramdeck you agree to these term
 ## 2. What Cramdeck is
 
 Study sets with flashcards, learn, match, practice tests, spaced review and an exam readiness estimate. Cramdeck is free.
-You log in with your Dimpy account, through Clerk (email or Google), or with your Google account. With Dimpy, Dimpy's own terms (meetdimpy.us/terms) apply to
+You log in with your Dimpy account, through Clerk (email or Google), or with your Google account. You can also make and study a set without logging in; it is then kept only in your browser, and we cannot get it back if that browser loses it. With Dimpy, Dimpy's own terms (meetdimpy.us/terms) apply to
 Dimpy, including anything you ask Dimpy to make for Cramdeck and any plan you pay for there.
 
 ## 3. Readiness is an estimate
@@ -40,7 +40,7 @@ account as a copy, and that copy stays theirs after the link ends. Only put in a
 to use.
 
 **Connected AI apps.** If you connect an app such as Claude or ChatGPT, you let it act for you: read your sets and
-progress, add to your sets, set exam dates, share or publish them, use the community and see, make and fill crews. What
+progress, add to your sets, change or remove their cards, set exam dates, share or publish them, use the community and see, make and fill crews. What
 it does is your doing, and the same rules apply to it. Ask it to share or publish only what you mean others to see. Cards
 an AI writes can be wrong, so check them.
 

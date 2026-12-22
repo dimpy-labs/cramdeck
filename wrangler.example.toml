@@ -44,6 +44,9 @@ simple = { limit = 30, period = 60 }
 PUBLIC_URL = "https://cramdeck.example.com"
 MODEL = "claude-haiku-5-5"
 PAUSED = "0"
+# Optional: get an email when a community deck is reported. Also uncomment [[send_email]] below.
+# REPORT_TO = "you@example.com"
+# REPORT_FROM = "reports@cramdeck.example.com"
 # Option 1 (recommended): Clerk sign-in (email, Google, Apple, passkeys).
 # Paste your Clerk Publishable Key (pk_test_... or pk_live_...):
 # CLERK_PUBLISHABLE_KEY = "REPLACE_WITH_YOUR_CLERK_PUBLISHABLE_KEY"
@@ -57,3 +60,8 @@ PAUSED = "0"
 # Required secrets (set via `npx wrangler secret put NAME` or `--secrets-file` on first deploy).
 [secrets]
 required = ["ID_KEY", "STATE_KEY"]
+
+# Optional: report emails. Needs Email Sending on your domain and REPORT_TO verified in Email Routing.
+# [[send_email]]
+# name = "MAIL"
+# destination_address = "you@example.com"

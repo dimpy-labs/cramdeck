@@ -4,6 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as esbuild from 'esbuild';
+import katex from 'katex';
+import { mathHtml } from '../src/math.js';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -12,7 +14,7 @@ const built = await esbuild.build({
     resolveDir: root,
     contents: `export { default as app } from './src/worker.js';
       export { FSRS_JS } from './src/fsrs.js';
-      export { PARSE_JS } from './src/cards.js';`,
+      export { PARSE_JS, DEVICE_JS } from './src/cards.js';`,
   },
   bundle: true, format: 'esm', keepNames: true, write: false, platform: 'neutral', mainFields: ['module', 'main'],
   plugins: [{ name: 'workers', setup(b) {
@@ -20,7 +22,7 @@ const built = await esbuild.build({
     b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export class DurableObject {} export class WorkerEntrypoint {}' }));
   } }],
 });
-const { FSRS_JS, PARSE_JS } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString('base64')}`);
+const { FSRS_JS, PARSE_JS, DEVICE_JS } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString('base64')}`);
 
 test('the scheduler printed into the set page runs after the build', () => {
   const { review, sched } = new Function(`${FSRS_JS}\nreturn { review, sched };`)();
@@ -42,4 +44,10 @@ test('the card parser printed into the editor runs after the build', () => {
     { front: 'Ribosome', back: 'builds proteins', chapter: 'Cells' },
     { front: 'Osmosis', back: 'water', chapter: 'Cells' },
   ]);
+});
+
+test('the math code printed into a browser-kept set draws the same math after the build', () => {
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const render = new Function(`${DEVICE_JS}\nreturn renderMath;`)();
+  for (const t of ['plain', 'area <b>is</b> $\\pi r^2$', '$$x$$ and \\(y\\)', '$\\ce{H2O}$']) assert.equal(render(katex, esc, t), mathHtml(t));
 });

@@ -1,53 +1,58 @@
 # Cramdeck
 
-**Know it by exam day.**
+**Know it by exam day.** Free, open-source flashcards that tell you what to study each day until your exam.
 
-Cramdeck is an open-source study app built by [Dimpy Labs](https://cramdeck.fyi). It works offline and installs on your phone or computer.
+**[Open Cramdeck](https://cramdeck.fyi)** · [Make a set, no sign-up](https://cramdeck.fyi/new) · [Browse decks](https://cramdeck.fyi/community)
 
-## Features
+![Three Cramdeck screens: a set with an exam date and a readiness score, a flashcard, and a learn question](.github/images/cramdeck.png)
 
-- **Four study modes:**
-  - **Flashcards:** Tap, swipe, or use keyboard shortcuts. Supports both quick 2-button study ("still learning" / "know it") and 4-grade FSRS-6 **Review** mode (Again, Hard, Good, Easy) with undo and browse-only review.
-  - **Learn:** Rounds of 7 mixing multiple choice and typed answers with typo forgiveness, exact number matching, and letter-by-letter diffing.
-  - **Match:** Timed 6-pair grid against the clock.
-  - **Practice Tests:** Up to 20 mixed multiple choice, true/false, and typed questions with "retake missed".
-- **Chapters:** split one set into chapters and study one, several or all of them. Upload detects them (PowerPoint sections, "Chapter 3" slides and headings), a pasted line like `## Cells` starts one, and a connected AI can set them.
-- **FSRS-6 spaced repetition and exam readiness:** Set an exam date to see predicted recall on exam day, daily study pacing, rest days, catch-up offers, and automatic **crunch mode** (weakest cards first in the final 3 days).
-- **Math and chemistry:** Built-in KaTeX rendering (`$...$`, `$$...$$`, and `\ce{...}` chemistry notation) with strict escaping.
-- **Import and export:** Import from Anki text exports, Quizlet/Knowt tab lists, or CSV with live paste preview. Export back to Quizlet/Knowt or Anki TSV.
-- **Files to flashcards, no AI:** PowerPoint, PDF, Word, Excel, OpenDocument, web pages, scans and photos become cards in the browser by rules (`src/importer.js`), and every line that did not become a card is listed.
-- **Bring your own AI:** an MCP server at `/mcp` with OAuth (`src/mcp.js`, `src/apps.js`), so Claude or ChatGPT can write sets into your account, set exam dates, read your progress, share or publish a set when you ask, search community decks and set up study crews.
-- **Profile pictures:** upload your own or pick one of 16 (CC0: [Open Peeps](https://www.openpeeps.com/) by Pablo Stanley, Lorelei by Lisa Wischofsky, Notionists by Zoish, and Thumbs and Pixel Art by [DiceBear](https://www.dicebear.com/)).
-- **Community library and Crews:** Publish decks with subjects and filters, share read-only links, or create private study **Crews** joined by link or 6-letter code with a shared exam date.
-- **Offline-first and multi-device sync:** Installable PWA with offline caching, local progress storage, and conflict-safe FSRS review log merging across devices.
-- **Privacy-focused auth:** Supports Clerk (email, Google, Apple, passkeys with RS256 JWKS verification) or direct Google OAuth (`openid profile`), storing only first name and a keyed HMAC of the user ID, never storing email or tokens, with fail-closed sign-out that wipes browser storage and caches.
-- **Optional Teach It Back:** AI-graded explanation practice (disabled by default until `TEACH_BACK = "on"` and `ANTHROPIC_API_KEY` are configured).
+## What it does
 
-## Local Development
+- **Start without an account.** Make a set and study it right away. It stays in your browser until you sign up.
+- **Bring what you have.** Paste from Quizlet, Knowt or Anki, or turn a PowerPoint, PDF, Word file or photo of your notes into cards. Files are read on your device and never uploaded.
+- **Study four ways.** Flashcards, learn, match and practice tests.
+- **Add your exam date.** See how ready you are and what to do today. The last three days go to your weakest cards.
+- **Review at the right time.** FSRS-6 spaced repetition brings each card back when you are about to forget it.
+- **Write real math.** `$x^2$` and `$\ce{H2O}$` show up as formulas.
+- **Study together.** Share a link, publish a deck, or start a crew with one exam date for everyone.
+- **Use your own AI.** Connect Claude or ChatGPT and ask it to write a set into your account.
 
-Requirements: Node.js 22.13 or newer.
+No ads and no trackers. It installs on your phone and works offline.
+
+## Run it yourself
+
+You need Node.js 22.13 or newer.
 
 ```bash
 npm ci
 npm test
+npm run smoke   # clicks through the real pages in headless Chrome
 ```
 
-Run the end-to-end headless Chrome smoke suite:
+Cramdeck is one Cloudflare Worker with no framework. Copy `wrangler.example.toml` to `wrangler.toml` and `.dev.vars.example` to `.dev.vars`, fill them in, then run `npx wrangler dev`.
 
-```bash
-npm run smoke
-# If Chrome is not in a default path:
-CHROME=/path/to/chrome npm run smoke
-```
+<details>
+<summary><b>How it is built</b></summary>
+
+| Part | Where |
+|---|---|
+| Routes, pages and the offline worker | `src/index.js` |
+| Study modes, exam readiness and the set page | `src/cards.js` |
+| Spaced repetition (FSRS-6) | `src/fsrs.js` |
+| Files to cards, by rules and without AI | `src/importer.js` |
+| MCP server for Claude and ChatGPT | `src/mcp.js`, `src/apps.js` |
+| Sign-in with Clerk, or directly with Google | `src/cramclerk.js`, `src/cramgoogle.js` |
+
+Each account is its own Durable Object, and published decks are listed in D1. Cramdeck stores a first name and a one-way code made from the sign-in ID, never an email address or a password. If Chrome is not in the usual place for the smoke run, set `CHROME` to its path.
+
+</details>
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+Ideas and fixes are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems through [SECURITY.md](SECURITY.md).
 
-## Security
+## Credits
 
-To report a security issue, see [SECURITY.md](SECURITY.md).
+Profile pictures are CC0: [Open Peeps](https://www.openpeeps.com/) by Pablo Stanley, Lorelei by Lisa Wischofsky, Notionists by Zoish, and Thumbs and Pixel Art by [DiceBear](https://www.dicebear.com/).
 
-## License
-
-[MIT](LICENSE)
+[MIT license](LICENSE). Made by [Dimpy Labs](https://dimpylabs.us).

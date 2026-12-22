@@ -16,9 +16,9 @@ import { studyDay } from './studysync.js';
 export { FOOT_CSS, foot, esc } from './frame.js';
 const data = (v) => JSON.stringify(v).replace(/</g, '\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
 
-const head = (title) => `<!doctype html>
+const head = (title, found = '') => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>${esc(title)}</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)"><meta name="robots" content="noindex"><link rel="manifest" href="/study.webmanifest"><link rel="apple-touch-icon" href="/img/study-icon.png"><meta name="apple-mobile-web-app-title" content="cramdeck"><meta name="apple-mobile-web-app-capable" content="yes">`;
+<title>${esc(title)}</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)">${found || '<meta name="robots" content="noindex">'}<link rel="manifest" href="/study.webmanifest"><link rel="apple-touch-icon" href="/img/study-icon.png"><meta name="apple-mobile-web-app-title" content="cramdeck"><meta name="apple-mobile-web-app-capable" content="yes">`;
 // Buttons, fields and section heads the three pages share (the spec's primary, secondary and text buttons).
 const UI_CSS = `${PAGE_CSS}
 ${CRAM_CSS}
@@ -147,8 +147,8 @@ $('mShare').onclick=()=>{$('moreDlg').close();$('shareH').textContent='share '+c
 const sOff=()=>PREFS.streakOff===true;function streakView(){const b=$('streakBtn');if(!b)return;b.hidden=sOff();$('streakOn').hidden=!sOff()}
 if($('streakBtn')){streakView();$('streakBtn').onclick=()=>$('streakDlg').showModal();
 $('streakOff').onclick=()=>{PREFS.streakOff=true;pref({streakOff:true});$('streakDlg').close();streakView()};$('streakShow').onclick=()=>{PREFS.streakOff=false;pref({streakOff:false});streakView()}}
-// Community decks studied on this browser before signing in (each kept as dimpy-cards-<id>-d by the set page; a
-// share-link deck goes in only from its set page's "save to my sets"): each goes to /merge in its own request and
+// Sets made on this browser before signing in (the editor below keeps each as dimpy-cards-<id>-d) and community decks
+// studied on it (their set page keeps the same copy; a share-link deck goes in only from its set page's "save to my sets"): each goes to /merge in its own request and
 // becomes one of their sets, with its progress. A deck that went in is removed from the browser; one that did not
 // stays and is sent again on the next visit, when the connection comes back, or from "try again". Sending one twice lands on the same set (src/studysync.js mergeGuest).
 async function guestUp(){if(guestUp.on)return;guestUp.on=1;let n=0,full=0,bad=0;const slow=setTimeout(()=>toast('saving your progress to your account...',60000),1000);
@@ -156,7 +156,7 @@ for(const kd of Object.keys(localStorage).filter((k)=>/^dimpy-cards-[0-9a-f]{12}
 try{const d=JSON.parse(localStorage.getItem(kd)),r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},src:K.slice(12),title:d.title,cards:d.cards,prog:JSON.parse(localStorage.getItem(K)||'{}'),exam:localStorage.getItem(K+'-exam')||undefined})}),j=r.ok?await r.json():null;
 if(j&&j.ok){n++;Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k))}else if(j&&j.why==='full')full++;else bad++}catch(e){bad++}}
 clearTimeout(slow);guestUp.on=0;if(n)return location.replace('/study?why=merged');
-if(full)toast('your account has 40 sets, so a deck from this device was not added. delete a set, then open this page again.',8000);
+if(full)toast('your account has 40 sets, so a deck from this device was not added. delete a set, then open this page again. logging out deletes it from this device.',12000);
 else if(bad)toast("couldn't save your progress to your account yet. it is still on this device.",8000,'try again',guestUp)}
 guestUp();addEventListener('online',guestUp);
 </script>
@@ -191,7 +191,7 @@ ${d.google ? '' : `<section class="box"><h2>your plan</h2><p>${planLine(d)}</p><
 <button class="b1 sm" type="button" data-copy="${esc(s.url)}">copy link</button><form method="post" action="/study">${hidden(u, 'unshare', s.sh, '/me')}<button class="link">stop sharing</button></form></div>`).join('\n') : '<p class="fine">none yet. to share a set, open the menu on it on your sets page.</p>'}</section>
 <section class="box" id="connections"><h2>manage connections</h2>
 ${d.google ? '' : '<div class="share"><div><b>dimpy</b><small>texts you your study link and reminders</small></div></div>'}
-${(d.apps || []).map((a) => `<div class="share"><div><b>${esc(a.name)}</b><small>${a.v >= 2 ? 'can read and add sets, share and publish them, set exam dates, and see and make crews' : 'can read your sets and add cards. disconnect and connect it again for crews, sharing and the community'}. connected ${day(a.at)}, last used ${day(a.used)}</small></div><form method="post" action="/study">${hidden(u, 'disconnect', a.id, '/me')}<button class="link">disconnect</button></form></div>`).join('\n')}
+${(d.apps || []).map((a) => `<div class="share"><div><b>${esc(a.name)}</b><small>${a.v >= 3 ? 'can read and add sets, change and remove their cards, share and publish them, set exam dates, and see and make crews' : a.v >= 2 ? 'can read and add sets, share and publish them, set exam dates, and see and make crews' : 'can read your sets and add cards. disconnect and connect it again for crews, sharing and the community'}. connected ${day(a.at)}, last used ${day(a.used)}</small></div><form method="post" action="/study">${hidden(u, 'disconnect', a.id, '/me')}<button class="link">disconnect</button></form></div>`).join('\n')}
 ${(d.apps || []).length || !d.google ? '' : '<p class="fine">nothing is connected yet.</p>'}</section>
 <section class="box" id="ai"><h2>add cramdeck to your ai</h2><p>have your claude or chatgpt write sets straight into this account. copy this address, then follow the steps for your app.</p>
 <div class="rowb" style="margin-bottom:.8rem"><code>${esc(d.mcp)}</code><button class="b1 sm" type="button" data-copy="${esc(d.mcp)}">copy address</button></div>
@@ -224,8 +224,11 @@ $('picFile').onchange=()=>{const f=$('picFile').files[0];if(!f)return;const img=
 
 // The editor (/study/new, /study/edit/<id>): a focus page with no bars, a close button and save. Card by card, or a
 // pasted list (and a file upload) with a preview of what it makes; both save the same set. back: where save returns to.
-export function editorHtml(d, u, nonce = '', set = null, back = '') {
-  return `${head(set ? `edit ${set.title}` : 'new set')}
+// guest ({ origin }): the same editor at /new for a visitor who is not signed in (Ethan, 2026-12-22, on "make a set
+// without signing up": "yup start building it"). The set is kept in this browser (dimpy-cards-<id>-d) and never sent;
+// /new/<id> studies it, /new?edit=<id> edits it, and the sets page adds it to their account once they sign in (guestUp).
+export function editorHtml(d, u, nonce = '', set = null, back = '', guest = null) {
+  return `${guest ? head('free flashcard maker, no sign-up · cramdeck', `<meta name="description" content="Make a flashcard set and study it right away, without an account. Type cards, paste a list from Quizlet, Knowt or Anki, or turn a PowerPoint or PDF into cards."><link rel="canonical" href="${esc(guest.origin)}/new">`) : head(set ? `edit ${set.title}` : 'new set')}
 <style>${UI_CSS}
 body.focus{background:var(--paper)}
 .fbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:.8rem;max-width:46rem;margin:0 auto;padding:max(.7rem,env(safe-area-inset-top)) 1.25rem .7rem;background:var(--paper)}
@@ -250,22 +253,28 @@ label.lbl{display:block;font-size:.875rem;font-weight:650;margin:0 0 .35rem}.tit
 #left{margin-top:1.2rem;font-size:.875rem}#left summary{font-weight:650;cursor:pointer;min-height:2.75rem;display:flex;align-items:center}#left div div{display:flex;gap:.8rem;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:.5rem 0}#left span{min-width:0;overflow-wrap:anywhere;color:var(--ink2)}.sep{margin:.45rem 0 0;font-size:.875rem;color:var(--muted)}
 .tip{display:flex;gap:.8rem;align-items:flex-start;background:var(--soft);border-radius:1.1rem;padding:.9rem 1rem;margin:0 0 .8rem;color:var(--ink);text-decoration:none}.tip i{flex:none;display:grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--btn);color:var(--btn-ink);font:600 .95rem/1 Fraunces,Georgia,serif}.tip span{display:grid;gap:.25rem}.tip b{font-size:.875rem;font-weight:650;line-height:1.4}.tip small{font-size:.8125rem;color:var(--muted);text-decoration:underline}
 #prev b{display:block;font-size:.875rem;margin:.8rem 0 .4rem}#prev .pv{display:grid;grid-template-columns:1fr 1.6fr;gap:.4rem .8rem;font-size:.875rem;border:1.5px solid var(--line2);border-radius:.8rem;padding:.6rem .8rem;background:var(--card)}#prev .pv span{overflow-wrap:anywhere}#prev .pv span:nth-child(odd){font-weight:650}#prev small{color:var(--muted);font-size:.8125rem}
+${guest ? '.guest{margin:0 0 1rem;line-height:1.45;color:var(--ink2)}.lost{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem 1rem;border:1.5px solid var(--line2);border-radius:1.1rem;background:var(--card);padding:1rem 1.1rem;margin:0 0 1.2rem}.lost div{flex:1 1 14rem}.lost p{margin:.25rem 0 0;font-size:.875rem;line-height:1.45;color:var(--ink2)}#mine{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 1.2rem}#mine b{flex-basis:100%;font-size:.875rem;font-weight:650}#mine .chip{max-width:100%;min-height:2.75rem}#mine .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' : ''}
 </style></head><body class="focus">
-<form id="editor" method="post" action="/study">${hidden(u, set ? 'cards_edit' : 'cards_new', set ? set.id : '', back)}<input type="hidden" name="cards" id="cardsJson">
-<header class="fbar"><a class="xbtn" href="${esc(back || '/study')}" aria-label="close without saving">×</a><b>${set ? 'edit set' : 'new set'}</b><button class="b1 sm" id="saveBtn">save set</button></header>
-<main id="main">
-<label class="lbl" for="title">set name</label><input type="text" class="title" name="title" id="title" placeholder="like bio ch 3" maxlength="80" required>
+<form id="editor"${guest ? '' : ' method="post" action="/study"'}>${guest ? '' : `${hidden(u, set ? 'cards_edit' : 'cards_new', set ? set.id : '', back)}<input type="hidden" name="cards" id="cardsJson">`}
+<header class="fbar"><a class="xbtn" id="shut" href="${guest ? '/' : esc(back || '/study')}" aria-label="close without saving">×</a><b id="what">${set ? 'edit set' : 'new set'}</b><button class="b1 sm" id="saveBtn">save set</button></header>
+<main id="main">${guest ? `${guest.lost ? '\n<div class="lost" role="status"><div><b>that set is not in this browser</b><p>it may be on the device you made it on, or in your account.</p></div><a class="b2 sm" href="/dimpyonboarding">sign in</a></div>' : ''}
+<nav id="mine" aria-label="sets in this browser" hidden><b>your sets in this browser</b></nav>
+<p class="guest">no sign-up needed. this set stays in this browser.</p>` : ''}
+<label class="lbl" for="title">set name</label><input type="text" class="title"${guest ? '' : ' name="title"'} id="title" placeholder="like bio ch 3" maxlength="80" required>
 <div class="seg" role="group" aria-label="how to add cards"><button type="button" id="toRows" aria-pressed="true">card by card</button><button type="button" id="toPaste" aria-pressed="false">paste a list</button><button type="button" id="toUp" aria-pressed="false">upload a file</button></div>
 <div id="rows"><p id="note" aria-live="polite" hidden></p><div class="cards" id="cardList"></div><div class="bar2"><button class="add" type="button" id="addCard">+ add card</button><button class="link" type="button" id="addChap">+ add chapter</button></div><details id="left" hidden><summary></summary><div></div></details></div>
 <div id="paste" hidden><label class="lbl" for="pasteText">one card a line</label><textarea id="pasteText" placeholder="term - definition. quizlet, knowt and anki exports work. a line like ## cells starts a chapter."></textarea><div id="prev" aria-live="polite"></div>
 </div>
-<div id="up" hidden><a class="tip" href="/connect" target="_blank" rel="noopener"><i aria-hidden="true">i</i><span><b>we recommend using your own ai to upload these for the best results.</b><small>connect claude or chatgpt</small></span></a>
+<div id="up" hidden>${guest ? '' : '<a class="tip" href="/connect" target="_blank" rel="noopener"><i aria-hidden="true">i</i><span><b>we recommend using your own ai to upload these for the best results.</b><small>connect claude or chatgpt</small></span></a>'}
 <label class="add drop" id="drop">choose a file<input type="file" id="file" accept=".pptx,.pdf,.docx,.xlsx,.odp,.odt,.ods,.txt,.md,.csv,.tsv,.html,.htm,.rtf,image/*"></label>
 <p class="sep">powerpoint, pdf, word, excel, a photo of notes or a text file. it is read on your device and never uploaded.</p><p id="upStat" role="status"></p></div>
-</main></form>
+</main></form>${guest ? '\n<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>' : ''}
 <script type="application/json" id="set">${data(set ? { title: set.title, cards: set.cards || [] } : null)}</script>
 <script nonce="${nonce}">
-const $=(x)=>document.getElementById(x),SET=JSON.parse($('set').textContent),list=$('cardList');
+${guest ? `${FRAME_JS}
+holdFor('');
+const EDIT=(new URLSearchParams(location.search).get('edit')||'').match(/^[0-9a-f]{12}$/)?.[0]||'',kept=(id)=>{try{return JSON.parse(localStorage.getItem('dimpy-cards-'+id+'-d'))}catch(e){return null}};` : ''}
+const $=(x)=>document.getElementById(x),SET=${guest ? "[EDIT&&kept(EDIT)].find((s)=>s&&s.own)||null" : "JSON.parse($('set').textContent)"},list=$('cardList');
 function row(front,back){const r=document.createElement('div');r.className='cardrow';r.innerHTML='<div class="two"><textarea rows="1" maxlength="300" placeholder="term" aria-label="term"></textarea><textarea rows="1" maxlength="600" placeholder="definition" aria-label="definition"></textarea></div><button type="button" class="x" aria-label="delete card">×</button>';
 const [a,b]=r.querySelectorAll('textarea');a.value=front||'';b.value=back||'';r.querySelector('.x').onclick=()=>{r.remove();if(!list.querySelector('.cardrow'))row()};
 b.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&!e.shiftKey&&r===list.lastElementChild){e.preventDefault();row().querySelector('textarea').focus()}});list.append(r);return r}
@@ -326,7 +335,15 @@ for(const t of lines){const d=document.createElement('div'),x=document.createEle
 b.onclick=()=>{const short=t.length<=80,r=row(short?t:'',short?'':t);d.remove();head();count();r.querySelectorAll('textarea')[short?1:0].focus()};d.append(x,b);into.append(d)}head()}
 $('file').onchange=()=>take($('file').files[0]);
 const drop=$('drop');['dragenter','dragover'].forEach((n)=>drop.addEventListener(n,(e)=>{e.preventDefault();drop.classList.add('over')}));['dragleave','drop'].forEach((n)=>drop.addEventListener(n,(e)=>{e.preventDefault();drop.classList.remove('over')}));drop.addEventListener('drop',(e)=>take(e.dataTransfer.files[0]));
-$('editor').onsubmit=(e)=>{const cards=(pasting()?parse($('pasteText').value):rowsNow()).slice(0,300);if(!cards.length){e.preventDefault();alert('add at least one card with both a term and a definition.');return}$('cardsJson').value=JSON.stringify(cards)};
+$('editor').onsubmit=(e)=>{const cards=(pasting()?parse($('pasteText').value):rowsNow()).slice(0,300);if(!cards.length){e.preventDefault();alert('add at least one card with both a term and a definition.');return}${guest ? 'e.preventDefault();keepHere(cards)' : "$('cardsJson').value=JSON.stringify(cards)"}};
+${guest ? `// Kept here under the same limits the account uses (src/cards.js cleanCard), so nothing changes when it moves there.
+// A set that left this browser while it was being edited (signed in from another tab) is kept as a new one.
+function keepHere(cards){const id=SET&&kept(EDIT)?EDIT:[...crypto.getRandomValues(new Uint8Array(6))].map((b)=>b.toString(16).padStart(2,'0')).join(''),cut=(t,n)=>String(t||'').trim().slice(0,n);
+const set={own:1,title:cut($('title').value,80)||'Flashcards',cards:cards.map((c)=>{const ch=cut(String(c.chapter||'').replace(/\\s+/g,' '),60);return{front:cut(c.front,300),back:cut(c.back,600),...(ch?{chapter:ch}:{})}})};
+try{localStorage.setItem('dimpy-cards-'+id+'-d',JSON.stringify(set))}catch(e){$('toPaste').click();toast("this browser has no room to keep the set. your cards are here as text, so you can copy them.",15000);return}
+location.replace('/new/'+id)}
+if(SET){$('what').textContent='edit set';$('shut').href='/new/'+EDIT}else for(const k of (()=>{try{return Object.keys(localStorage)}catch(e){return[]}})()){const id=(k.match(/^dimpy-cards-([0-9a-f]{12})-d$/)||[])[1],s=id&&kept(id);if(!s||!s.own)continue;
+const a=document.createElement('a'),t=document.createElement('span');a.className='chip';a.href='/new/'+id;t.textContent=s.title;a.append(t);$('mine').append(a);$('mine').hidden=false}` : ''}
 $('title').value=SET?SET.title:'';fill(SET&&SET.cards.length?SET.cards:[{},{},{}]);
 const Q=new URLSearchParams(location.search);if(Q.get('paste'))mode('paste');else if(Q.get('upload'))mode('up');(SET?list.querySelector('textarea'):$('title')).focus();
 </script>

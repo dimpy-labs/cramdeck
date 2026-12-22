@@ -88,7 +88,34 @@ dialog.dlg>p{color:var(--muted);font-size:.875rem;line-height:1.45;margin:.2rem 
 .chip.on,.chip[aria-pressed=true],a.chip[aria-current]{border-color:var(--ink);color:var(--ink);background:var(--hl-soft)}
 .stat{background:var(--soft);border-radius:1.1rem;padding:1rem 1.1rem;display:flex;flex-direction:column;gap:.4rem;align-items:flex-start;border:0;text-align:left;font:inherit;color:var(--ink)}
 .stat>b{font-family:Fraunces,Georgia,serif;font-size:2rem;font-weight:600;letter-spacing:-.02em;line-height:1.05}.stat>b small{font-size:1rem;color:var(--muted);font-weight:500;letter-spacing:0}.stat>span{color:var(--muted);font-size:.875rem;line-height:1.4}
-.meter{width:100%;height:.4rem;background:var(--line);border-radius:99px;overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px}`;
+.meter{width:100%;height:.4rem;background:var(--line);border-radius:99px;overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px}
+/* Motion (Ethan, 2026-12-21: "make the transitions on cramdeck more appealing, like when I click learn it brings me right
+   to it. It feels weird."): a page change fades the new page in over the old one instead of cutting, the content of
+   each page and each screen rises into place, and sheets slide up and settle. Only opacity and transform move, never
+   anything that fixed bars depend on. Reduced motion gets none of it; the pages still work without it. */
+@keyframes fade-in{from{opacity:0}}
+@keyframes fade-out{to{opacity:0}}
+@keyframes rise-in{from{opacity:0;transform:translateY(.75rem)}}
+@media (prefers-reduced-motion:no-preference){
+@view-transition{navigation:auto}
+::view-transition{pointer-events:none}
+::view-transition-old(root){animation:none;mix-blend-mode:normal}
+::view-transition-new(root){animation:fade-in .32s cubic-bezier(.16,1,.3,1);mix-blend-mode:normal}
+.tabs{view-transition-name:tabs}
+/* Opening or closing the study screen on the set page (the page sets vt-focus on the root while it runs): two unlike screens,
+   so the old one fades out fast and the new one fades in just after, over the page color, with no ghost of one in the other. */
+html.vt-focus .tabs{view-transition-name:none}
+html.vt-focus::view-transition-group(root){background:var(--paper)}
+html.vt-focus::view-transition-old(root){animation:fade-out .12s ease-in both}
+html.vt-focus::view-transition-new(root){animation:fade-in .28s cubic-bezier(.16,1,.3,1) .08s both}
+.sheet>.in{animation:rise-in .4s cubic-bezier(.16,1,.3,1) backwards}
+dialog.dlg{transition:opacity .2s,transform .32s cubic-bezier(.16,1,.3,1),overlay .32s allow-discrete,display .32s allow-discrete}
+dialog.dlg:not([open]){opacity:0;transform:translateY(1.25rem)}
+dialog.dlg::backdrop{opacity:0;transition:opacity .25s,overlay .25s allow-discrete,display .25s allow-discrete}
+dialog.dlg[open]{opacity:1;transform:none}dialog.dlg[open]::backdrop{opacity:1}
+@starting-style{dialog.dlg[open]{opacity:0;transform:translateY(1.25rem)}dialog.dlg[open]::backdrop{opacity:0}}
+}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}`;
 
 // Nothing of an account stays on the device after it leaves. `cd-who` in localStorage is the id of the account whose
 // sets and progress this browser holds (none for a guest). holdFor(me) runs before a page reads any of it: when the
@@ -101,9 +128,11 @@ function holdFor(me){let w='';try{w=localStorage.getItem('cd-who')||''}catch(e){
 // redirect (the log out went through). Its 503 "did not finish" page replaces this one and keeps everything; its retry
 // form takes the same path, so the listener is attached again after document.open() drops it. Any other answer or no
 // network keeps everything too. Without script the form posts as usual and the 303's Clear-Site-Data does the wipe.
-// "delete my account" still wipes as its form is sent.
+// "delete my account" still wipes as its form is sent. A set not in the account yet (guestUp could not add it) is asked
+// about first, since the wipe would delete the only copy.
 export const LOGOUT_JS = `function onSubmit(e){const f=e.target;if(f.matches('form[action="/logout"]')){e.preventDefault();logOut()}else if(f.querySelector('[name=act][value=delete_account]'))wipeLocal()}
-async function logOut(){if(logOut.on)return;logOut.on=1;let r=null;try{r=await fetch('/logout',{method:'POST',redirect:'manual',credentials:'same-origin'})}catch(e){}
+async function logOut(){if(logOut.on)return;let left=0;try{left=Object.keys(localStorage).filter((k)=>/^dimpy-cards-[0-9a-f]{12}-d$/.test(k)).length}catch(e){}
+if(left&&!confirm('a set on this device is not in your account yet, and logging out deletes it. log out anyway?'))return;logOut.on=1;let r=null;try{r=await fetch('/logout',{method:'POST',redirect:'manual',credentials:'same-origin'})}catch(e){}
 if(r&&(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))){try{await wipeLocal()}catch(e){}location.replace('/');return}
 logOut.on=0;
 if(r&&r.status===503&&(r.headers.get('content-type')||'').includes('text/html')){const h=await r.text();document.open();document.write(h);document.close();document.addEventListener('submit',onSubmit);return}
@@ -113,7 +142,7 @@ document.addEventListener('submit',onSubmit);`;
 // For pages with a script: a toast (3 seconds unless told otherwise, with an optional action button, held open while
 // the pointer or focus is on it), and sheets that close on the backdrop or their X.
 export const FRAME_JS = `function toast(t,ms,act,fn){const e=document.getElementById('toast');if(!e)return;e.textContent=t;if(act){const b=document.createElement('button');b.type='button';b.textContent=act;b.onclick=()=>{e.hidden=true;fn()};e.append(' ',b)}e.hidden=false;const go=()=>{clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},ms||3000)};e.onmouseenter=e.onfocusin=()=>clearTimeout(toast.t);e.onmouseleave=e.onfocusout=go;go()}
-{const u=new URL(location.href),w=u.searchParams.get('why'),M={few:'a set needs at least 3 cards to publish.',words:'that title or subject has a word we do not allow.',name:'that name is not allowed. try another.',pic:'that picture did not work. try a smaller jpg or png.',gone:'that set was deleted, so the edit was not saved.',hidden:'this set was reported and is hidden until we look at it.',merged:'the decks you studied on this device are in your account now.',saved:'saved to your sets.'};if(w){u.searchParams.delete('why');history.replaceState(null,'',u.pathname+u.search);if(Object.hasOwn(M,w))setTimeout(()=>toast(M[w]),300)}}
+{const u=new URL(location.href),w=u.searchParams.get('why'),M={few:'a set needs at least 3 cards to publish.',words:'that title or subject has a word we do not allow.',name:'that name is not allowed. try another.',pic:'that picture did not work. try a smaller jpg or png.',gone:'that set was deleted, so the edit was not saved.',hidden:'this set was reported and is hidden until we look at it.',merged:'the sets from this device are in your account now.',saved:'saved to your sets.'};if(w){u.searchParams.delete('why');history.replaceState(null,'',u.pathname+u.search);if(Object.hasOwn(M,w))setTimeout(()=>toast(M[w]),300)}}
 document.querySelectorAll('dialog.dlg').forEach((d)=>{d.addEventListener('click',(e)=>{if(e.target===d)d.close()})});document.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>b.closest('dialog').close()});
 ${HOLD_JS}
 ${LOGOUT_JS}`;

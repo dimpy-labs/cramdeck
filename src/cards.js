@@ -3,7 +3,8 @@
 // "Yes, owner only"), and others get in through a share link. Deleting it, or the account, kills the link.
 import { hmac, sameText } from './crypto.js';
 import { getState, setState } from './state.js';
-import { withMath } from './math.js';
+import { withMath, renderMath } from './math.js';
+import { VENDOR } from './vendor.js';
 import { band, tabs, foot, FOOT_CSS, FRAME_CSS, FRAME_JS, PFP_CSS } from './frame.js';
 import { FSRS_JS } from './fsrs.js';
 
@@ -179,7 +180,7 @@ a{color:inherit}
 // - test: up to 20 questions mixing multiple choice, true or false and typed, graded on submit, then "retake the ones
 //   you missed" (Quizlet's and Knowt's practice test).
 // A typed miss shows their answer over the right one letter by letter (Anki's comparison). Learn rounds put cards picked
-// right but unseen for 2 rounds ahead of new ones (Quenti's order). An exam date (theirs, or exam mode's) keeps every
+// right ahead of new ones, so the very next round types them (Ethan, 2026-12-16). An exam date (theirs, or exam mode's) keeps every
 // review before the exam and shows how many cards a day get them ready (Knowt's pacing).
 // All: answer with the term or the definition, shuffle, stars and a starred-only round, long text shrinks to fit.
 // Spaced review is FSRS-6, the scheduler Anki uses, with its default weights and 90% target recall: "know it" or a card
@@ -197,6 +198,17 @@ ${p.hidden ? '' : `<div class="vrow"><a class="b1 sm" href="/community/${esc(p.i
     : `<b>only you can see this set</b><p>publishing lets anyone find it, on google too, with your name and picture.</p>
 ${f('publish', '<div class="vrow"><input type="text" name="subject" maxlength="40" placeholder="class or subject, like bio 101" aria-label="class or subject"><button class="b1 sm">publish</button></div>')}`}</div>`;
 };
+// A set a visitor made without signing in (raw.device, its id): the server never has its cards. The page comes empty and
+// fills itself from this browser (deviceDeck), and signing in moves the set into the account (src/studyhome.js guestUp).
+export const DEVICE_JS = `function deviceDeck(id){holdFor('');let d=null;try{d=JSON.parse(localStorage.getItem('dimpy-cards-'+id+'-d'))}catch(e){}
+if(!d||!d.cards||!d.cards.length){location.replace('/new?why=lost');throw new Error('this set is not in this browser')}
+document.title=d.title+' · flashcards';document.querySelectorAll('[data-title]').forEach((e)=>{e.textContent=d.title});return{title:d.title,cards:d.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter})),sid:id}}
+const renderMath=${renderMath};
+// Math on the cards is drawn here, once KaTeX is in. Until then a card shows it as typed.
+async function deviceMath(){if(!D.cards.some((c)=>/[$][^$]+[$]|[\\\\][(]/.test(c.front+' '+c.back)))return;
+try{const katex=(await import('${VENDOR}/katex.mjs')).default;await import('${VENDOR}/contrib/mhchem.mjs');const l=document.createElement('link');l.rel='stylesheet';l.href='/katex/katex.min.css';document.head.append(l);
+const p=document.createElement('p'),esc=(t)=>{p.textContent=t;return p.innerHTML};for(const c of D.cards){c.fh=renderMath(katex,esc,c.front);c.bh=renderMath(katex,esc,c.back)}
+if($('st').hidden)overview();else if(mode==='flip'&&q[i]!=null){put($('front'),ask(q[i]),askH(q[i]));put($('back'),answer(q[i]),answerH(q[i]))}}catch(e){console.error(e)}}`;
 export const cardsHtml = (raw, nonce) => { const { deck, math } = withMath(raw); const nav = raw.own ? { signed: true, back: { href: '/study', label: 'your sets' } } : raw.nav || { signed: false }; return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(deck.title)} · flashcards</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)"><meta name="robots" content="noindex">
@@ -232,6 +244,7 @@ ${CRAM_CSS}
 .row .go{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
 .row button small{display:block;font-size:.8125rem;font-weight:500;opacity:.7;margin-top:.15rem}.row button small:empty{display:none}
 .plan{border:1.5px solid var(--line2);border-radius:1rem;padding:.9rem 1rem;background:var(--card);margin:-.3rem 0 1rem}.plan b{display:block;font-size:.95rem}.plan p{margin:.25rem 0 .6rem;font-size:.875rem;color:var(--muted);line-height:1.4}
+.plan.keep{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem 1rem;margin:0 0 1rem}.plan.keep>div{flex:1 1 14rem}.plan.keep p{margin:.25rem 0 0}
 .plan .days{display:flex;gap:.35rem;flex-wrap:wrap;margin:0 0 .7rem}.plan .days .chip{min-width:2.3rem}.catch{border-color:var(--ink)}.catch .vrow{margin-top:.2rem}
 .opts{display:grid;gap:.55rem}.opts button{display:flex;gap:.7rem;align-items:center;text-align:left;padding:.85rem 1rem;border-radius:1rem;border:2px solid var(--line2);background:var(--card);font-size:.98rem;line-height:1.3;color:var(--ink)}
 .opts button i{font-style:normal;flex:none;width:1.4rem;height:1.4rem;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:.8125rem;font-weight:700;color:var(--muted)}
@@ -292,7 +305,7 @@ body.focus{background:var(--paper)}
 @media (max-width:559px){.ostats{grid-template-columns:1fr 1fr}.ostats .stat:last-child{grid-column:1/-1}}
 #missedList{text-align:left;margin-top:1.4rem}#missedList .mh{font-size:.875rem;font-weight:650;color:var(--ink);margin:0 0 .3rem}.mrow{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
 #hint,#keys,#sync{display:none}
-#done{display:none;text-align:center;padding:1.2rem 0}#done h2{font-family:Fraunces,Georgia,serif;font-size:1.6rem;margin:0 0 .4rem}#done p{color:var(--ink2);margin:0 0 1rem}#done .row{flex-direction:column}#done .link{margin-top:.9rem}
+#done{display:none;text-align:center;padding:1.2rem 0}#done h2{font-family:Fraunces,Georgia,serif;font-size:1.6rem;margin:0 0 .4rem}#done p{color:var(--ink2);margin:0 0 1rem}#done .row{flex-direction:column}#done .link{margin-top:.9rem}#done .keepit{color:var(--ink)}
 /* Review (the chip in flashcards): again, hard, good and easy with when each comes back, in a bar at the bottom on phones. */
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .fbar .chip{flex:none;min-height:2.75rem;min-width:7.25rem;justify-content:center}
@@ -320,13 +333,21 @@ body.focus{background:var(--paper)}
 @media (max-width:759px){body.focus.sb #sbar{position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--line)}body.focus.sb .stm{padding-bottom:calc(7rem + env(safe-area-inset-bottom))}body.focus.sb .toast{bottom:calc(6.4rem + env(safe-area-inset-bottom))}}
 @media (orientation:landscape) and (max-height:480px){.grade,#sbar .row button{min-height:var(--rv-btn-h-short)}#sbar .row button{padding-top:.3rem;padding-bottom:.3rem}}
 @media (max-width:300px){.grades{grid-template-columns:repeat(2,1fr)}}
+/* Motion (Ethan, 2026-12-21: "make the transitions on cramdeck more appealing"): the study screen and the set page are each
+   shown by taking off their hidden attribute, which starts these again. The card, the match grid, the test and the end
+   of a round rise in; the bar above fades. Opacity only on the wrappers, because the answer bar is fixed to the bottom on phones. */
+@media (prefers-reduced-motion:no-preference){
+#st .fbar,#st .stm{animation:fade-in .3s ease-out backwards}
+#st .card,#st #grid,#st #test,#st #done{animation:rise-in .45s cubic-bezier(.16,1,.3,1) .04s backwards}
+}
 </style></head><body class="frame w-study${nav.signed ? ' has-tabs' : ''}">
 <div id="ov">
-${band({ signed: nav.signed, me: raw.me || nav.me || null, active: raw.own ? 'sets' : nav.active || '', back: nav.back || null, h1: esc(deck.title), sub: `<span id="sub">${deck.cards.length} card${deck.cards.length === 1 ? '' : 's'}${deck.by === 'dimpy' ? ' · made by dimpy' : ''}</span>` })}
+${band({ signed: nav.signed, me: raw.me || nav.me || null, active: raw.own ? 'sets' : nav.active || '', back: nav.back || null, h1: `<span data-title>${esc(deck.title)}</span>`, sub: `<span id="sub">${deck.cards.length} card${deck.cards.length === 1 ? '' : 's'}${deck.by === 'dimpy' ? ' · made by dimpy' : ''}</span>` })}
 <main id="main" class="sheet"><div class="in">
 <div id="chapHome"><div class="opts-row" id="chaps" role="group" aria-label="chapters to study" hidden></div></div>
 <button class="b1 full" id="go" type="button">study</button>
 <div id="modesHome"><div class="modes" id="modes" role="group" aria-label="study mode"><button data-m="flip" class="on">flashcards</button><button data-m="learn" id="learnBtn">learn</button><button data-m="match" id="matchBtn">match</button><button data-m="test" id="testBtn">test</button></div></div>
+${raw.device ? `<div class="plan keep"><div><b>this set is only in this browser</b><p>it won't show on your other devices, and clearing your browser data deletes it.</p></div><a class="b2 sm" href="/dimpyonboarding">sign up free</a></div>` : ''}
 <div class="ostats"><div class="stat"><b id="oKnown"></b><div class="meter"><i id="oKnownM"></i></div></div><div class="stat"><b id="oDue"></b><span id="oMin"></span></div>
 <div class="stat"><b id="oReadyB"></b><label class="chip" id="examChip">exam<input type="date" id="examIn" aria-label="exam date"></label><span id="oReady"></span></div></div>
 <div id="paceBox" hidden><p class="pace"><span id="pace"></span> <button class="link" id="planBtn" type="button" aria-expanded="false" aria-controls="planPanel">plan</button></p>
@@ -336,6 +357,7 @@ ${band({ signed: nav.signed, me: raw.me || nav.me || null, active: raw.own ? 'se
 <h2 class="sec">terms <small id="tCount"></small></h2><div id="terms"></div>
 ${raw.own ? `<div class="acts2"><button class="b2 sm" id="shareBtn" type="button" aria-haspopup="dialog">share</button><a class="b2 sm" href="/study/edit/${esc(raw.own.id)}?back=${encodeURIComponent(raw.own.back)}">edit</a>${visChip(raw)}</div>
 ${visPanel(raw)}` : ''}
+${raw.device ? `<div class="acts2"><a class="b2 sm" href="/new?edit=${esc(raw.device)}">edit</a><button class="b2 sm" id="delBtn" type="button" aria-haspopup="dialog">delete</button></div>` : ''}
 ${raw.save ? '<div class="acts2"><button class="b2 sm" id="saveBtn" type="button">save to my sets</button></div>' : ''}
 <div class="tools"><button class="link" id="exp">copy for quizlet or knowt</button><button class="link" id="anki">download for anki</button><button class="link" id="reset">reset progress</button></div>
 <div id="out" hidden><textarea id="ta" readonly></textarea></div>
@@ -344,7 +366,7 @@ ${raw.save ? '<div class="acts2"><button class="b2 sm" id="saveBtn" type="button
 ${nav.signed ? tabs(raw.own ? 'sets' : nav.active || '') : ''}
 </div>
 <div id="st" hidden>
-<header class="fbar"><button class="xbtn" id="close" type="button" aria-label="back to the set">×</button><b><span class="tl">${esc(deck.title)}</span> · <span id="mName">flashcards</span></b><button class="chip" id="rvChip" type="button" aria-pressed="false" aria-keyshortcuts="r" aria-describedby="rvDue" hidden>review<span class="badge" id="rvN"></span></button><span class="vh" id="rvDue"></span><button class="link" id="undo" type="button" aria-label="undo last grade" aria-keyshortcuts="z Control+z Meta+z" aria-disabled="true" hidden>undo</button><button class="xbtn" id="gear" type="button" aria-label="options" aria-haspopup="dialog">⚙</button></header>
+<header class="fbar"><button class="xbtn" id="close" type="button" aria-label="back to the set">×</button><b><span class="tl" data-title>${esc(deck.title)}</span> · <span id="mName">flashcards</span></b><button class="chip" id="rvChip" type="button" aria-pressed="false" aria-keyshortcuts="r" aria-describedby="rvDue" hidden>review<span class="badge" id="rvN"></span></button><span class="vh" id="rvDue"></span><button class="link" id="undo" type="button" aria-label="undo last grade" aria-keyshortcuts="z Control+z Meta+z" aria-disabled="true" hidden>undo</button><button class="xbtn" id="gear" type="button" aria-label="options" aria-haspopup="dialog">⚙</button></header>
 <main class="stm">
 <div class="bar"><i id="bar"></i></div>
 <div class="meta"><span class="pill l" id="cl"></span><span id="pos"></span><span class="pill k" id="ck"></span></div>
@@ -361,7 +383,7 @@ ${nav.signed ? tabs(raw.own ? 'sets' : nav.active || '') : ''}
 </div>
 <div id="grid" class="grid" hidden></div>
 <form id="test" hidden></form>
-<div id="done"><div id="cheer" hidden>${MASCOT}</div><h2 id="dh"></h2><p id="dp"></p><div class="row"><button class="go" id="more">keep going with the ones you missed</button><button id="nextMode"></button><button id="all">study all again</button><button id="rvB" type="button">browse cards</button></div><button class="link" id="toSet" type="button">back to the set</button><div id="missedList"></div></div>
+<div id="done"><div id="cheer" hidden>${MASCOT}</div><h2 id="dh"></h2><p id="dp"></p>${raw.device ? '<p class="keepit">come back in this browser, or <a href="/dimpyonboarding">sign up free</a> to study on any device.</p>' : ''}<div class="row"><button class="go" id="more">keep going with the ones you missed</button><button id="nextMode"></button><button id="all">study all again</button><button id="rvB" type="button">browse cards</button></div><button class="link" id="toSet" type="button">back to the set</button><div id="missedList"></div></div>
 <p class="fine" id="keys"></p>
 </main></div>
 <dialog class="dlg" id="gearDlg" aria-labelledby="gearH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="gearH">options</h2><div id="chapGear"></div><p class="lbl">mode</p><div id="modesGear"></div><p class="lbl">study</p><div id="chipsGear"></div></dialog>
@@ -369,10 +391,12 @@ ${raw.own ? `<dialog class="dlg" id="shareDlg" aria-labelledby="shareH"><button 
 <form method="post" action="/study"><input type="hidden" name="u" value="${esc(raw.own.u)}"><input type="hidden" name="act" value="share"><input type="hidden" name="v" value="cards:${esc(raw.own.id)}"><input type="hidden" name="back" value="/me">
 <div class="opts2">${[[1, '1 day'], [7, '7 days'], [30, '30 days'], [0, 'no end date']].map(([n, l]) => `<label><input type="radio" name="days" value="${n}"${n === 7 ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
 <button class="b1 full">make the link</button></form></dialog>` : ''}
+${raw.device ? '<dialog class="dlg" id="delDlg" aria-labelledby="delH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="delH">delete this set?</h2><p>this deletes the set and your progress for good.</p><button class="b1 full" id="delYes" type="button">delete it</button></dialog>' : ''}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div><div class="vh" id="sr" aria-live="polite"></div>
 <script nonce="${nonce}">
 ${FRAME_JS}
-const MASCOT_SVG=${data(MASCOT)},D=${data(deck)},K='dimpy-cards-'+(D.sid||location.pathname.split('/').pop().split('.')[1]),DAY=864e5,N=D.cards.length,TAB=String.fromCharCode(9),NL=String.fromCharCode(10),ROUND=7;holdFor(D.who||'');
+${raw.device ? DEVICE_JS : ''}
+const MASCOT_SVG=${data(MASCOT)},D=${raw.device ? `deviceDeck(${data(raw.device)})` : data(deck)},K='dimpy-cards-'+(D.sid||location.pathname.split('/').pop().split('.')[1]),DAY=864e5,N=D.cards.length,TAB=String.fromCharCode(9),NL=String.fromCharCode(10),ROUND=7;holdFor(D.who||'');
 let S=JSON.parse(localStorage.getItem(K)||'{}'),order=D.cards.map((_,i)=>i),q=[],i=0,all=false,mode='flip',onlyStar=false,shuffled=false,known=0,missed=[],busy=false,termFirst=true,brw=false;
 // After the owner edits the set, this device's progress follows each card's term to its new place (the server does the same).
 try{const F=D.cards.map((c)=>c.front),F0=JSON.parse(localStorage.getItem(K+'-f')||'null');if(F0&&F0.join(NL)!==F.join(NL)){const free=new Map(),T={};F0.forEach((f,k)=>free.set(f,(free.get(f)||[]).concat(k)));F.forEach((f,k)=>{const o=(free.get(f)||[]).shift();if(o!=null&&S[o])T[k]=S[o]});S=T;localStorage.setItem(K,JSON.stringify(S))}localStorage.setItem(K+'-f',JSON.stringify(F))}catch(e){}
@@ -495,10 +519,10 @@ function build(list){i=0;known=0;missed=[];U=[];cnt=[0,0,0,0,0];doneN=0;parked=f
 $('test').hidden=true;if(mode==='match')return match();if(mode==='test')return test();$('grid').hidden=true;
 if(mode==='learn'){Lv={};seen={};rated={};roundNo=0;const mc=N>=3;(list||pool()).forEach((n)=>{Lv[n]=mc?0:1});return nextRound()}
 q=list||pool();show()}
-// Learn: rounds of 7, missed cards first, then ones picked right (to type now), then new ones.
+// Learn: rounds of 7, missed cards first, then ones picked right (typed in the very next round), then new ones.
 function nextRound(){const left=Object.keys(Lv).map(Number).filter((n)=>Lv[n]<2);roundNo++;i=0;
-const missedFirst=left.filter((n)=>seen[n]&&Lv[n]===0),half=left.filter((n)=>Lv[n]===1),stale=half.filter((n)=>roundNo-(seen[n]||0)>=2),fresh=left.filter((n)=>!seen[n]&&Lv[n]===0);
-const line=[...new Set([...missedFirst,...stale,...fresh,...half])];q=shuffle((crunch()?weakest(line):line).slice(0,ROUND));show()}
+const missedFirst=left.filter((n)=>seen[n]&&Lv[n]===0),half=left.filter((n)=>Lv[n]===1),fresh=left.filter((n)=>!seen[n]&&Lv[n]===0);
+const line=[...missedFirst,...half,...fresh];q=shuffle((crunch()?weakest(line):line).slice(0,ROUND));show()}
 // When a card comes back after each grade (idea 1 of the teardown, as Anki and RemNote show it): the same FSRS step
 // spaced() takes, capped by the exam date, worked out without saving.
 function nextIvl(n,g){const was=S[n]||{};return capIvl(review(was.s?was:null,g,Date.now())).ivl}
@@ -569,7 +593,7 @@ const browse=()=>{all=true;setRv(false);brw=true;build()};
 const NAMES={flip:'flashcards',learn:'learn',match:'match',test:'test'},tried=new Set(['flip']);
 function nextOf(){const a=['flip','learn','match','test'].filter((m)=>m!==mode&&(m!=='match'||N>=3));return a.find((m)=>!tried.has(m))||a[0]}
 function setMode(m){mode=m;brw=false;tried.add(m);[...$('modes').children].forEach((b)=>{b.className=b.dataset.m===m?'on':''});clearInterval(timer);build();scrollTo(0,0);
-if(!$('st').hidden){$('mName').textContent=NAMES[m];localStorage.setItem(K+'-mode',m);modeSend=m;push();history.replaceState({st:true},'','?m='+MURL[m])}}
+if(!$('st').hidden){rise($('card'),$('grid'),$('test'),$('done'));$('mName').textContent=NAMES[m];localStorage.setItem(K+'-mode',m);modeSend=m;push();history.replaceState({st:true},'','?m='+MURL[m])}}
 function missedList(list){const box=$('missedList');box.innerHTML='';if(!list.length)return;const h=document.createElement('p');h.className='mh';h.textContent='the ones you missed';box.append(h);
 [...new Set(list)].forEach((n)=>{const r=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span');r.className='trow mrow';put(a,D.cards[n].front,D.cards[n].fh);put(b,D.cards[n].back,D.cards[n].bh);r.append(a,b);box.append(r)})}
 function ladder(main){const nm=nextOf(),b=$('nextMode');b.textContent='next: '+NAMES[nm];b.onclick=()=>setMode(nm);b.className=main?'':'go';
@@ -697,9 +721,17 @@ $('exp').onclick=()=>{$('out').hidden=false;const t=lines();$('ta').value=t;$('t
 // used last on this device). The close button and the back gesture return to the overview.
 const MURL={flip:'flashcards',learn:'learn',match:'match',test:'test'},UMODE={flashcards:'flip',learn:'learn',match:'match',test:'test'};
 const lastMode=()=>{const m=localStorage.getItem(K+'-mode');return MURL[m]&&(m!=='match'||N>=3)?m:'flip'};
-function view(st,toHistory){$('ov').hidden=st;$('st').hidden=!st;document.body.classList.toggle('focus',st);
+// Going into the study screen and back fades one into the other (the browser's view transition, where it has one) and the
+// new screen rises into place (the CSS above), instead of cutting. Only a tap or click does that. The first draw of the page
+// and the back gesture swap at once: the browser animates a back gesture itself. Reduced motion swaps at once too.
+const calm=matchMedia('(prefers-reduced-motion:reduce)');let swapSoft=false,drawn=false;
+function rise(...els){if(calm.matches)return;els.forEach((e)=>{if(e&&e.offsetParent&&e.animate)e.animate([{opacity:0,transform:'translateY(.75rem)'},{opacity:1,transform:'none'}],{duration:380,easing:'cubic-bezier(.16,1,.3,1)'})})}
+function view(st,toHistory){const soft=swapSoft||toHistory;swapSoft=false;
+const swap=()=>{$('ov').hidden=st;$('st').hidden=!st;document.body.classList.toggle('focus',st);
 if(st){$('chapGear').append($('chaps'));$('modesGear').append($('modes'));$('chipsGear').append($('chips'));$('mName').textContent=NAMES[mode];localStorage.setItem(K+'-mode',mode);modeSend=mode;push()}else{$('chapHome').append($('chaps'));$('modesHome').append($('modes'));$('chipsHome').append($('chips'));U=[];parked=false;clearTimeout(waitT);overview()}
-if(toHistory)history.pushState({st},'',st?'?m='+MURL[mode]:location.pathname);scrollTo(0,0)}
+scrollTo(0,0)};
+if(drawn&&soft&&document.startViewTransition&&!calm.matches){const h=document.documentElement,t=(h.classList.add('vt-focus'),document.startViewTransition(swap));t.ready.catch(()=>{});t.finished.catch(()=>{}).then(()=>h.classList.remove('vt-focus'))}else swap();
+if(toHistory)history.pushState({st},'',st?'?m='+MURL[mode]:location.pathname)}
 function start(m){brw=false;if(m!==mode)setMode(m);else build();view(true,true)}
 // Due counts cards studied before and due now; cards never studied are counted as new, not due.
 function overview(){const k=knownCount(),d=D.cards.filter((_,n)=>dueNow(n)).length,nw=D.cards.filter((_,n)=>isNew(n)).length;$('oKnown').innerHTML='';$('oKnown').append(k+' ');const s1=document.createElement('small');s1.textContent='of '+N+' known';$('oKnown').append(s1);$('oKnownM').style.width=Math.round(100*k/Math.max(1,N))+'%';
@@ -712,7 +744,7 @@ function terms(){const box=$('terms');box.innerHTML='';const g={learn:[],none:[]
 g[k].forEach((n)=>{const r=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span'),st=document.createElement('button');r.className='trow';put(a,D.cards[n].front,D.cards[n].fh);put(b,D.cards[n].back,D.cards[n].bh);
 const on=Boolean(S[n]&&S[n].star);st.type='button';st.className='tstar'+(on?' on':'');st.textContent='★';st.setAttribute('aria-label','star this card');st.setAttribute('aria-pressed',String(on));st.onclick=()=>{const s=S[n]||{};s.star=!s.star;S[n]=s;save();terms()};r.append(a,b,st);box.append(r)})});$('tCount').textContent='('+(g.learn.length+g.none.length+g.known.length)+')'}
 $('go').onclick=()=>start(lastMode());
-$('close').onclick=()=>{if(history.state&&history.state.st&&history.length>1)history.back();else{view(false,false);history.replaceState({st:false},'',location.pathname)}};
+$('close').onclick=()=>{swapSoft=true;if(history.state&&history.state.st&&history.length>1)history.back();else{view(false,false);history.replaceState({st:false},'',location.pathname)}};
 $('toSet').onclick=()=>$('close').click();$('gear').onclick=()=>$('gearDlg').showModal();
 if($('shareBtn'))$('shareBtn').onclick=()=>$('shareDlg').showModal();
 // A signed-in viewer of someone's share link: "save to my sets" adds the deck to their own account with the progress
@@ -722,8 +754,12 @@ try{const r=await fetch('/merge',{method:'POST',headers:{'content-type':'applica
 if(j&&j.ok){Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k));return location.assign('/study?why=saved')}
 b.disabled=false;toast(j&&j.why==='full'?'you have 40 sets, the most an account holds. delete one, then save again.':"couldn't save it. try again.",6000)};
 addEventListener('popstate',(e)=>{const st=Boolean(e.state&&e.state.st);if(st!==!$('st').hidden)view(st,false)});
+${raw.device ? `$('delBtn').onclick=()=>$('delDlg').showModal();$('delYes').onclick=()=>{Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k));location.replace('/new')};deviceMath();
+// Edited, deleted or moved to an account in another tab: start again from what is stored, never save over it.
+addEventListener('storage',(e)=>{if(e.key===null||e.key===K+'-d')location.reload()});addEventListener('pageshow',(e)=>{if(e.persisted)location.reload()});` : ''}
 pace();build();syncNote(Boolean(O));sync();
 {const m0=M0==='last'?lastMode():UMODE[M0];history.replaceState({st:false},'',D.short||location.pathname);if(m0&&(m0!=='match'||N>=3)){if(m0!==mode)setMode(m0);view(true,true)}else view(false,false)}
+drawn=true;
 window.addEventListener('online',sync);addEventListener('online',netUi);addEventListener('offline',()=>{netUi();if(mode==='flip'&&rv&&!$('st').hidden)say('offline. grades save on this device.')});
 setInterval(()=>{if(!$('st').hidden)rvUi()},6e4);if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script></body></html>`; };
@@ -751,9 +787,10 @@ export const CRAM_CSS = `:root{--top:#FFDCA8;--hl-soft:rgba(255,190,120,.38)}
 export const CRAM_MARK = '<svg class="cmark" viewBox="20 26 72 72" aria-hidden="true"><rect x="28" y="30" width="64" height="44" rx="7" fill="none" stroke="#161616" stroke-width="5" opacity=".35"/><rect x="24" y="40" width="64" height="44" rx="7" fill="none" stroke="#161616" stroke-width="5" opacity=".6"/><rect x="20" y="50" width="64" height="44" rx="7" fill="#FBF9F4" stroke="#161616" stroke-width="5"/><path d="M32 72h40" stroke="#161616" stroke-width="6" stroke-linecap="round"/></svg>';
 export const CRAM_BRAND = `<div class="brand">${CRAM_MARK}cramdeck</div>`;
 
-export const pageHeaders = (nonce) => ({
+// device: a set kept in the browser, whose page may load KaTeX from this address.
+export const pageHeaders = (nonce, device = false) => ({
   'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
-  'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+  'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'${device ? " 'self'" : ''}; connect-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
 });
 
 // A set typed or pasted by the student (their plugins page): one card a line, the term and the definition split by a

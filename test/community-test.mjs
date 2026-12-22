@@ -29,7 +29,8 @@ test('community and crew copies do not delete a full account\'s oldest set', asy
 });
 
 test('community: profile, publish, search, open, study, save, report, unpublish', async () => {
-  const { req, post: form, fromDimpy, env, dimpy } = await world();
+  const mail = [];
+  const { req, post: form, fromDimpy, env } = await world({ MAIL: { send: async (m) => { mail.push(m); } }, REPORT_TO: 'us@cramdeck.example', REPORT_FROM: 'reports@cramdeck.example' });
   const INDEX = env.INDEX;
   // A Dimpy member signed in on this browser.
   const account = async (uid, name) => {
@@ -102,9 +103,12 @@ test('community: profile, publish, search, open, study, save, report, unpublish'
   assert.equal(INDEX.db.prepare('SELECT reports, hidden FROM library').get().hidden, 0);
   assert.equal((await form(`/community/${deckId}/report`, {}, kim.cookie)).headers.get('location'), '/community?reported=1');
   assert.equal(INDEX.db.prepare('SELECT hidden FROM library').get().hidden, 1);
-  // Ethan hears through Dimpy twice: the first report and the hiding one. No title or reporter goes to Dimpy.
+  // Two emails: the first report and the hiding one, with the deck's link and no title or reporter.
   const url = `https://cramdeck.example/community/${deckId}`;
-  assert.deepEqual(dimpy.calls.filter((c) => c.op === 'report'), [{ op: 'report', deck: deckId, url, reports: 1, hidden: false }, { op: 'report', deck: deckId, url, reports: 3, hidden: true }]);
+  assert.deepEqual(mail, [
+    { from: 'reports@cramdeck.example', to: 'us@cramdeck.example', subject: 'Cramdeck: a community deck was reported', text: `${url}\n\nReports: 1.` },
+    { from: 'reports@cramdeck.example', to: 'us@cramdeck.example', subject: 'Cramdeck: a community deck is now hidden', text: `${url}\n\nReports: 3. It is hidden until it is restored or removed.` },
+  ]);
   assert.equal((await req(`/community/${deckId}`)).status, 404);
   assert.doesNotMatch(await (await req('/community')).text(), /Bio 101 cells/);
 

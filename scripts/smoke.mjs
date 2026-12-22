@@ -15,10 +15,12 @@ if (!chromePath) { console.log('smoke: no Chrome found. Set CHROME to its path.'
 
 // The server first, so set links carry its port.
 let w, rae, sam, gia;
+const posts = []; // every path a page posted to
 const server = createServer(async (req, res) => {
   const as = { '/as/rae': rae, '/as/sam': sam, '/as/gia': gia }[req.url];
   if (as) { res.writeHead(302, { location: `/study?u=${as}` }); return res.end(); }
   const chunks = []; for await (const c of req) chunks.push(c);
+  if (req.method === 'POST') posts.push(req.url);
   const r = await w.worker.fetch(new Request(`${base}${req.url}`, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), w.env);
   const h = Object.fromEntries(r.headers); delete h['content-encoding'];
   if (r.headers.getSetCookie().length) h['set-cookie'] = r.headers.getSetCookie();
@@ -65,6 +67,8 @@ const send = (method, params = {}) => new Promise((r) => { const n = ++seq; wait
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+// Every page notes whether the browser ran a view transition when it was first shown (page to page motion).
+await send('Page.addScriptToEvaluateOnNewDocument', { source: "addEventListener('pagereveal',(e)=>{try{sessionStorage.setItem('vt',e.viewTransition?'yes':'no')}catch(_){}})" });
 
 // js: run code in the page and return its value. go: open a path (a texted link's sign in or switch confirm is clicked
 // through, as the student would). act: run code that navigates, and wait for the new page.
@@ -118,6 +122,24 @@ try {
     const r = await js(`${$}$('go').click();await new Promise((r)=>setTimeout(r,200));const st=!$('st').hidden&&location.search==='?m=flashcards'||[$('st').hidden,location.search].join(' ');$('gear').click();const g=$('gearDlg').open;$('gearDlg').close();$('close').click();await new Promise((r)=>setTimeout(r,300));return [st,g,!$('ov').hidden].join('|')`);
     return r === 'true|true|true' || r;
   });
+  // Motion (Ethan, 2026-12-21: "make the transitions on cramdeck more appealing"): study fades in through a view
+  // transition and the card rises, closing fades back, reduced motion swaps at once, and pages change with a transition.
+  await check('study fades in through a view transition and the card rises; close fades back', async () => {
+    const r = await js(`${$}let n=0;const o=document.startViewTransition.bind(document);document.startViewTransition=(f)=>{n++;return o(f)};
+      $('go').click();await new Promise((r)=>setTimeout(r,90));const rising=$('card').getAnimations().length>0,fade=document.getAnimations().some((a)=>String(a.effect&&a.effect.pseudoElement).includes('view-transition'));
+      await new Promise((r)=>setTimeout(r,500));const shown=!$('st').hidden&&$('ov').hidden;$('close').click();await new Promise((r)=>setTimeout(r,700));
+      return [n,rising,fade,shown,!$('ov').hidden&&$('st').hidden].join('|')`);
+    return r === '2|true|true|true|true' || r;
+  });
+  await check('reduced motion swaps screens at once, with no view transition', async () => {
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    const r = await js(`${$}let n=0;const o=document.startViewTransition.bind(document);document.startViewTransition=(f)=>{n++;return o(f)};
+      $('go').click();const at=!$('st').hidden,anim=$('card').getAnimations().length;$('close').click();await new Promise((r)=>setTimeout(r,300));
+      return [n,at,anim,!$('ov').hidden].join('|')`);
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+    return r === '0|true|0|true' || r;
+  });
+  await check('a page to page change runs a view transition', async () => (await js(`return sessionStorage.getItem('vt')`)) === 'yes' || 'none');
   await check('a flashcards round ends with the missed cards and a next step', async () => {
     const r = await js(`${$}$('go').click();await new Promise((r)=>setTimeout(r,200));for(let k=0;k<20&&$('done').style.display!=='block';k++){(k===0?$('again'):$('got')).click();await new Promise((r)=>setTimeout(r,260))}
       return [$('dh').textContent,$('missedList').querySelectorAll('.mrow').length,$('nextMode').textContent].join('|')`);
@@ -342,6 +364,65 @@ try {
     const [p, t] = [await js('return location.pathname'), await js(sm)];
     k = await js(keys);
     return (p === '/study' && t === '1 of 3 known|0 due|2 new' && !k.includes(`dimpy-cards-${id}`)) || `${p} / ${t} / ${k}`;
+  });
+  // Without an account (Ethan, 2026-12-22): make a set, study it, edit it, then sign in and find it in the account.
+  await check('guest: makes a set with math and studies it, with nothing sent to the server', async () => {
+    await go('/study'); await act(`${$}logOut();`);
+    await go('/new'); posts.length = 0;
+    await js(`${$}$('title').value='Guest physics';const t=qa('.cardrow textarea');t[0].value='speed <b>';t[1].value='$v = d/t$';t[2].value='force';t[3].value='mass times acceleration';`);
+    await act(`${$}$('editor').requestSubmit();`); await sleep(1500);
+    const r = await js(`${$}const kept=Object.keys(localStorage).filter((k)=>/-d$/.test(k)).length;$('go').click();await new Promise((r)=>setTimeout(r,300));$('got').click();await new Promise((r)=>setTimeout(r,300));
+      return [/^\\/new\\/[0-9a-f]{12}$/.test(location.pathname),q('.top h1').textContent,kept,D.cards[0].front,/class="katex"/.test(D.cards[0].bh||''),Object.keys(S).length].join('|')`);
+    return (r === 'true|Guest physics|1|speed <b>|true|1' && !posts.length) || `${r} posts: ${posts}`;
+  });
+  await check('guest: editing keeps the same set and its progress', async () => {
+    await act(`location.assign('/new?edit='+location.pathname.split('/').pop())`);
+    await js(`${$}$('title').value='Guest physics 2';`);
+    await act(`${$}$('editor').requestSubmit();`);
+    const r = await js(`${$}return [q('.top h1').textContent,D.cards.length,Object.keys(S).length,Object.keys(localStorage).filter((k)=>/-d$/.test(k)).length].join('|')`);
+    if (r !== 'Guest physics 2|2|1|1') return r;
+    await go('/new');
+    return (await js(`${$}return qa('#mine .chip').map((a)=>a.textContent).join('|')`)) === 'Guest physics 2' || 'not listed on /new';
+  });
+  await check('guest: the set opens offline, follows an edit in another tab, and an edit survives the set leaving', async () => {
+    const at = await js("return document.querySelector('#mine .chip').getAttribute('href')");
+    await go(at); await sleep(500); await go(at); await sleep(500);
+    const off = await js("return Boolean(await caches.match(location.pathname))");
+    await act(`const d=K+'-d',s=JSON.parse(localStorage.getItem(d));s.title='From tab b';localStorage.setItem(d,JSON.stringify(s));dispatchEvent(new StorageEvent('storage',{key:d}))`);
+    const title = await js(`${$}return q('.top h1').textContent`);
+    await go(`/new?edit=${at.split('/').pop()}`);
+    await act(`${$}window.old=localStorage.getItem('dimpy-cards-${at.split('/').pop()}-d');localStorage.removeItem('dimpy-cards-${at.split('/').pop()}-d');sessionStorage.setItem('old',old);$('editor').requestSubmit()`);
+    const other = await js('return location.pathname');
+    await js(`Object.keys(localStorage).filter((k)=>k.startsWith('dimpy-cards-${other.split('/').pop()}')).forEach((k)=>localStorage.removeItem(k));const s=JSON.parse(sessionStorage.getItem('old'));s.title='Guest physics 2';localStorage.setItem('dimpy-cards-${at.split('/').pop()}-d',JSON.stringify(s))`);
+    const r = [off, title, other !== at && /^\/new\/[0-9a-f]{12}$/.test(other)].join('|');
+    return r === 'true|From tab b|true' || r;
+  });
+  await check('guest: no room in the browser keeps the cards on the page as text', async () => {
+    await go('/new');
+    const r = await js(`${$}$('title').value='Big';const t=qa('.cardrow textarea');t[0].value='a';t[1].value='b';const o=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new Error('full')};$('editor').requestSubmit();Storage.prototype.setItem=o;return [location.pathname,$('pasteText').value,$('toast').hidden].join('|')`);
+    return r === '/new|a\tb|false' || r;
+  });
+  await check('guest: signing in moves the set and its progress into the account', async () => {
+    gia = (await mockClerkSignIn(w, 'user_gia', 'Gia')).u;
+    await go('/as/gia'); await sleep(1500);
+    const t = await js(`${$}const t=qa('article.set').find((a)=>a.textContent.includes('Guest physics 2'));return t?t.querySelector('.meta').textContent:'no tile'`), k = await js(keys);
+    return (/1 of 2 known/.test(t) && !/dimpy-cards-[0-9a-f]{12}-d/.test(k)) || `${t} / ${k}`;
+  });
+  await check('guest: log out asks first while a set is not in the account yet', async () => {
+    const r = await js(`${$}localStorage.setItem('dimpy-cards-aaaaaaaaaaaa-d','{}');let asked='';const c=window.confirm;window.confirm=(t)=>{asked=t;return false};await logOut();window.confirm=c;const kept=localStorage.getItem('dimpy-cards-aaaaaaaaaaaa-d');localStorage.removeItem('dimpy-cards-aaaaaaaaaaaa-d');return [/logging out deletes it/.test(asked),kept,location.pathname].join('|')`);
+    return r === 'true|{}|/study' || r;
+  });
+  await check('guest: delete asks first, then clears the set from the browser; a missing set says so', async () => {
+    await go('/study'); await act(`${$}logOut();`); await go('/new');
+    await js(`${$}$('title').value='Gone soon';const t=qa('.cardrow textarea');t[0].value='a';t[1].value='b';`);
+    await act(`${$}$('editor').requestSubmit();`);
+    const at = await js('return location.pathname');
+    const asked = await js(`${$}$('delBtn').click();return $('delDlg').open`);
+    await act(`${$}$('delYes').click();`);
+    const left = await js("return Object.keys(localStorage).filter((k)=>k.startsWith('dimpy-cards-')).length");
+    await act(`location.assign('${at}')`); await sleep(600);
+    const r = [asked, left, await js(`${$}return location.pathname+'|'+q('.lost b').textContent`)].join('|');
+    return r === 'true|0|/new|that set is not in this browser' || r;
   });
 } finally {
   sock.close(); chrome.kill(); server.close();

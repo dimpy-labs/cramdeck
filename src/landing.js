@@ -110,7 +110,7 @@ ${GOOGLE_CSS}
 .hg{display:grid;gap:1.6rem;padding-top:.6rem}
 .hero{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:2.5rem;line-height:1.02;letter-spacing:-.03em;margin:0 0 .7rem;text-wrap:balance}
 .lede{color:var(--ink2);font-size:1.125rem;line-height:1.45;margin:0 0 1.3rem}
-.cta{display:grid;gap:.6rem}.cta .fine{margin:.5rem 0 0}
+.cta{display:grid;gap:.6rem}.cta .fine{margin:.5rem 0 0}.nosign b{display:block;font-size:1rem;color:var(--ink)}@media (max-width:759px){.cta .try{order:1}}
 .btn{display:flex;align-items:center;justify-content:center;gap:.5rem;min-height:3rem;padding:0 1.25rem;border-radius:99px;font-weight:650;font-size:1rem;text-decoration:none}
 .btn.dark{background:var(--btn);color:var(--btn-ink)}.btn .dimpy{width:1.7rem;height:1.7rem;margin:0;border-radius:.45rem}
 .try{display:flex;align-items:center;justify-content:center;min-height:2.75rem;font-weight:650;font-size:1rem;color:var(--ink);text-decoration:underline;text-underline-offset:.2em}
@@ -151,7 +151,7 @@ ${GOOGLE_CSS}
 <section class="hg"><div>
 <h1 class="hero">know it by exam day.</h1>
 <p class="lede">add your cards and your exam date. cramdeck tells you what to study each day, so the night before is a review, not a cram.</p>
-<div class="cta">${env.CLERK_ON ? '<a class="btn dark" href="/signin/clerk">sign in</a>' : `${Boolean(env.DIMPY) || !env.GOOGLE_ON ? `<a class="btn dark" href="/dimpyonboarding">${DIMPY}log in with dimpy</a>` : ''}${env.GOOGLE_ON ? `<a class="gbtn" href="/signin/google">${GOOGLE_G}continue with google</a>` : ''}`}<a class="try" href="/community">try a deck first</a></div>
+<div class="cta"><a class="btn dark" href="/new">make a set</a><a class="try" href="/community">try a deck first</a>${env.CLERK_ON ? '<p class="fine nosign"><b>no sign-up needed to start.</b> <a href="/signin/clerk">sign up free</a> to keep your sets on every device.</p>' : `${Boolean(env.DIMPY) || !env.GOOGLE_ON ? `<a class="btn dark" href="/dimpyonboarding">${DIMPY}log in with dimpy</a>` : ''}${env.GOOGLE_ON ? `<a class="gbtn" href="/signin/google">${GOOGLE_G}continue with google</a>` : ''}`}</div>
 </div>
 <div class="show" aria-label="what a set looks like">
 <label class="deck"><input type="checkbox" aria-label="flip the card"><div class="flip"><div class="face"><small>bio 101, ch 3</small>mitochondria<em>tap to flip</em></div><div class="face b"><small>bio 101, ch 3</small>the powerhouse of the cell<em>4 of 32</em></div></div></label>

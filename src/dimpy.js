@@ -5,7 +5,6 @@
 //   login { phone }                          a member gets their study link by text (3 a day; same answer either way)
 //   member { uid }                           { name, tz, paid, weekLeft } for a Dimpy member, null for anyone else
 //   crew_note { uid, id, who, title, crew }  a member hears about a new deck in their crew (Dimpy's own limits)
-//   report { deck, url, reports, hidden }    Ethan gets a text: a community deck's first report, and when it is hidden
 export async function dimpy(env, op, body) {
   if (!env.DIMPY) return null;
   try { return (await env.DIMPY.ask(op, body)) ?? null; } catch { console.error(`dimpy ${op} failed`); return null; }

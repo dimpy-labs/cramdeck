@@ -99,3 +99,15 @@ export async function report(db, id, by) {
   const row = await db.prepare('UPDATE library SET reports = reports + 1, hidden = CASE WHEN reports + 1 >= ? THEN 1 ELSE hidden END WHERE id = ? RETURNING hidden, reports').bind(HIDE_AT, id).first();
   return row ? { reports: row.reports, hidden: Boolean(row.hidden) } : null;
 }
+
+// Emails whoever runs this Cramdeck when a community deck is first reported and when it is hidden: its link and the
+// count, no title and no reporter. Missing the MAIL binding or REPORT_TO it says nothing, and a failed send never
+// stops the report.
+export async function tellReport(env, { url, reports, hidden }) {
+  if (!env.MAIL || !env.REPORT_TO) return;
+  try {
+    await env.MAIL.send({ from: env.REPORT_FROM, to: env.REPORT_TO,
+      subject: hidden ? 'Cramdeck: a community deck is now hidden' : 'Cramdeck: a community deck was reported',
+      text: `${url}\n\nReports: ${reports}.${hidden ? ' It is hidden until it is restored or removed.' : ''}` });
+  } catch (e) { console.error(`report email failed ${e?.code || ''}`); }
+}

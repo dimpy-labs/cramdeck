@@ -12,7 +12,7 @@ import { katexAsset } from './math.js';
 import { vendorAsset, VENDOR } from './vendor.js';
 import { IMPORTER_JS } from './importer.js';
 import { mcpRoute, MCP_COOKIE, dropReturn } from './mcp.js';
-import { search, subjects, listed, getDeck, countSave, report, cleanName, HIDE_AT } from './library.js';
+import { search, subjects, listed, getDeck, countSave, report, tellReport, cleanName, HIDE_AT } from './library.js';
 import { myCrews, isMember, getCrew, crewByCode, crewPage, makeCrew, joinCrew, addDeck, getDeck as crewDeck, removeDeck, setExam, leave, removeMember, endCrew } from './crews.js';
 import { crewsHtml, crewHtml, crewJoinHtml, crewNewHtml } from './crewshtml.js';
 import { communityHtml, deckHtml, COMMUNITY_HEADERS, INDEXED_HEADERS } from './community.js';
@@ -78,7 +78,7 @@ export async function fromDimpy(env, name, b) {
 // An address with a token (?u= or ?o=, the sign in confirm) is never kept. A new cache name drops every older cache
 // on activate (P3-L3), so no copy kept by an older worker (which could hold a token address) stays.
 const SW = `const C='dimpy-study-v2';
-const mine=(u)=>u.origin===location.origin&&!u.searchParams.has('u')&&!u.searchParams.has('o')&&(/^\\/study$/.test(u.pathname)||/^\\/cards\\/[^/]+$/.test(u.pathname)||/^\\/set\\/[0-9a-f]{8}$/.test(u.pathname)||/^\\/s\\/[a-z0-9]{10}$/.test(u.pathname)||/^\\/(katex|fonts)\\//.test(u.pathname)||/^\\/img\\/study-icon(-512)?\\.png$/.test(u.pathname));
+const mine=(u)=>u.origin===location.origin&&!u.searchParams.has('u')&&!u.searchParams.has('o')&&(/^\\/study$/.test(u.pathname)||/^\\/cards\\/[^/]+$/.test(u.pathname)||/^\\/set\\/[0-9a-f]{8}$/.test(u.pathname)||/^\\/s\\/[a-z0-9]{10}$/.test(u.pathname)||/^\\/new\\/[0-9a-f]{12}$/.test(u.pathname)||/^\\/vendor\\/\\d+\\/(katex|contrib\\/mhchem)\\.mjs$/.test(u.pathname)||/^\\/(katex|fonts)\\//.test(u.pathname)||/^\\/img\\/study-icon(-512)?\\.png$/.test(u.pathname));
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',(e)=>e.waitUntil(caches.keys().then((k)=>Promise.all(k.filter((x)=>x!==C).map((x)=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',(e)=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||!mine(u))return;
@@ -112,6 +112,9 @@ const goneFor = (req) => (title, body, status = 404, form = null) => new Respons
     ...(form ? { 'referrer-policy': 'same-origin' } : {}) } });
 const PAGE_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self' https://accounts.google.com; base-uri 'none'; frame-ancestors 'none'" };
+// The sets page, "you" and the editor run their own script and show pictures made in the browser. The editor also loads
+// the file reader and its libraries (reads).
+const editorHeaders = (n, reads = true) => ({ ...PAGE_HEADERS, 'content-security-policy': PAGE_HEADERS['content-security-policy'].replace("default-src 'none';", `default-src 'none'; script-src 'nonce-${n}'${reads ? " 'self' 'wasm-unsafe-eval'" : ''};`).replace("img-src 'self';", "img-src 'self' data: blob:;") });
 // A form or progress post must come from a page on this address (Dimpy's senior review 2026-11-17, B1). Under
 // referrer-policy: no-referrer a browser sends "Origin: null" and no Referer on a form POST, so the browser's own
 // Sec-Fetch-Site decides ("same-origin" here, "cross-site" from elsewhere; a page can't set it). Without it (an old
@@ -180,7 +183,7 @@ async function route(req, env, url) {
     // Every page meant for search engines, and every community deck that is up.
     let decks = [];
     try { decks = env.INDEX ? await listed(env.INDEX) : []; } catch { decks = []; }
-    const urls = ['/', '/community', '/connect', '/privacy', '/terms', ...decks.map((id) => `/community/${id}`)];
+    const urls = ['/', '/new', '/community', '/connect', '/privacy', '/terms', ...decks.map((id) => `/community/${id}`)];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${origin}${u}</loc></url>`).join('\n')}\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
   }
   // How to add Cramdeck to Claude or ChatGPT (src/connect.js).
@@ -370,10 +373,9 @@ async function route(req, env, url) {
         if (r?.ok && uid !== deck.owner) await countSave(env.INDEX, deck.id, uid);
         return go('/study');
       }
-      // Notify moderation through Dimpy the first time a deck is reported and when the third report hides it.
-      // Dimpy formats the alert; no title or reporter goes across the binding.
+      // Email us the first time a deck is reported and when the third report hides it.
       const r = await report(env.INDEX, deck.id, uid);
-      if (r && (r.reports === 1 || r.reports === HIDE_AT)) await dimpy(env, 'report', { deck: deck.id, url: `${origin}/community/${deck.id}`, reports: r.reports, hidden: r.hidden });
+      if (r && (r.reports === 1 || r.reports === HIDE_AT)) await tellReport(env, { url: `${origin}/community/${deck.id}`, reports: r.reports, hidden: r.hidden });
       return go('/community?reported=1');
     }
     return new Response('Not allowed', { status: 405 });
@@ -472,6 +474,17 @@ async function route(req, env, url) {
     const ok = /^\/(study|me|study\/new|study\/edit\/[0-9a-f]{24}|cards\/[\w.-]{1,160}|set\/[0-9a-f]{8})(\?[\w=&.%-]{0,200})?$/.test(t) && !/[?&][uo]=/.test(t);
     return go(ok ? t : '/study', ownCookie(u));
   }
+  // A visitor's own set, made and studied without signing in: the editor (/new) and the set (/new/<id>). The cards stay in
+  // their browser and the server never sees them. Signed in, the account's own editor and sets page take over, and the
+  // sets page brings along any set kept here.
+  const mine = get && url.pathname.match(/^\/new(?:\/([0-9a-f]{12}))?$/);
+  if (mine) {
+    if ((await who(env, cookieOf(req, OWN)))[0]) return go(mine[1] || url.searchParams.has('edit') ? '/study' : `/study/new${['paste', 'upload'].filter((k) => url.searchParams.has(k)).map((k) => `?${k}=1`)[0] || ''}`);
+    const n = nonce();
+    if (mine[1]) return new Response(cardsHtml({ title: 'your set', cards: [], device: mine[1], nav: { signed: false, back: { href: '/new', label: 'your sets' } } }, n), { headers: pageHeaders(n, true) });
+    const { 'x-robots-tag': _, ...headers } = editorHeaders(n);
+    return new Response(editorHtml({}, '', n, null, '', { origin, lost: url.searchParams.get('why') === 'lost' }), { headers });
+  }
   // The old GET changes nothing now: to the log out button, or the front page.
   if (get && url.pathname === '/logout') return go(cookieOf(req, OWN) ? '/me' : '/');
   // The sets page, and since the makeover (Ethan, 2026-11-24) "you" (/me) and the editor (/study/new, /study/edit/<id>).
@@ -516,7 +529,7 @@ async function route(req, env, url) {
     if (sp[1] && !set) return go('/study');
     const back = url.searchParams.get('back');
     const html = url.pathname === '/me' ? meHtml(d, u, n) : url.pathname === '/study' ? studyHomeHtml(d, u, n) : editorHtml(d, u, n, set, /^\/(cards\/[\w.-]{1,160}|set\/[0-9a-f]{8})$/.test(back || '') ? back : '');
-    return new Response(html, { headers: { ...PAGE_HEADERS, 'set-cookie': ownCookie(u), 'content-security-policy': PAGE_HEADERS['content-security-policy'].replace("default-src 'none';", `default-src 'none'; script-src 'nonce-${n}'${/^\/study\/(new|edit)/.test(url.pathname) ? " 'self' 'wasm-unsafe-eval'" : ''};`).replace("img-src 'self';", "img-src 'self' data: blob:;") } });
+    return new Response(html, { headers: { ...editorHeaders(n, /^\/study\/(new|edit)/.test(url.pathname)), 'set-cookie': ownCookie(u) } });
   }
   return null;
 }

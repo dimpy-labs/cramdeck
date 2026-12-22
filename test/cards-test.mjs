@@ -129,3 +129,16 @@ test('a pasted list: "## name" starts a chapter and a bare "##" ends it', async 
   assert.deepEqual(parseCards('one - 1\n## Cells\ntwo - 2\nthree - 3\n##\nfour - 4'), [{ front: 'one', back: '1' }, { front: 'two', back: '2', chapter: 'Cells' }, { front: 'three', back: '3', chapter: 'Cells' }, { front: 'four', back: '4' }]);
   assert.deepEqual(cleanCards([{ front: 'a', back: 'b', chapter: `  ${'x'.repeat(80)} `, extra: 1 }]), [{ front: 'a', back: 'b', chapter: 'x'.repeat(60) }]);
 });
+
+test('learn types a card picked right in the very next round', () => {
+  const html = cardsHtml({ title: 't', cards: Array.from({ length: 20 }, (_, i) => ({ front: `f${i}`, back: `b${i}` })) }, 'n');
+  const from = html.indexOf('function nextRound');
+  const code = html.slice(from, html.indexOf('\n//', from));
+  const rounds = new Function(`const ROUND=7,Lv={},seen={},out=[];let roundNo=0,i=0,q=[];
+    const crunch=()=>false,weakest=(x)=>x,shuffle=(x)=>x,show=()=>{};
+    for(let n=0;n<20;n++)Lv[n]=0;
+    ${code}
+    for(let r=0;r<2;r++){nextRound();out.push(q.map((n)=>Lv[n]));q.forEach((n)=>{Lv[n]++;seen[n]=roundNo})}
+    return out`)();
+  assert.deepEqual(rounds, [Array(7).fill(0), Array(7).fill(1)]);
+});

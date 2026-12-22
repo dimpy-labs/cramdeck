@@ -10,7 +10,7 @@ covers Cramdeck. Dimpy's own privacy policy (meetdimpy.us/privacy) covers your t
 ## 1. Who Cramdeck is for
 
 You use Cramdeck with your Dimpy account, your Clerk sign-in (email or Google), or your Google account. Either way it is for people 18 or older in the
-United States. Someone you send a share link to can study that one set without an account (section 2).
+United States. Without an account you can make a set and study it in your own browser, study a community deck, or study a set someone sent you a share link to (section 2).
 
 ## 2. What we collect
 
@@ -37,10 +37,10 @@ on your own device. The file is never sent to us. We store only the cards you sa
 
 **AI apps you connect:** you can connect an app such as Claude or ChatGPT to your account. A Cramdeck page asks you
 first. Once you allow it, the app can list your sets, read their cards and your progress on them, make sets and add
-cards, set exam dates, make and stop share links, publish a set to the community or take it down, search, read and save
+cards, change or remove the cards in your sets, set exam dates, make and stop share links, publish a set to the community or take it down, search, read and save
 community decks, and see your crews (with the names of the people in them), make a crew, add your sets to it and set its
-exam date. It cannot delete your sets or crews. An app you connected before the app could do all this can only list your
-sets, read their cards, make sets and add cards until you connect it again. We keep the app's name, when you connected it and last used it, and one-way codes of the keys it uses.
+exam date. It cannot delete your sets or crews. An app you connected before the app could do all this keeps only what it could do then (at first, to list your
+sets, read their cards, make sets and add cards) until you connect it again. We keep the app's name, when you connected it and last used it, and one-way codes of the keys it uses.
 What the app's company does with what it reads is covered by its own privacy policy. You can disconnect it on your
 "you" page at any time.
 
@@ -48,7 +48,7 @@ What the app's company does with what it reads is covered by its own privacy pol
 and rating of its last 12 reviews (whether each was graded in review or with the two buttons, and any limit your exam
 date put on it) with a mark on any you undid, how many times you forgot it, when it is next due and
 whether you starred it. It is kept with your account when you study a set opened from your study page or from a link
-Dimpy sent you, so another phone or computer picks up where you left off. A community deck you study before signing in is added to your account as your own set, with your progress on it, the next time your study page opens in that browser while you are signed in. The copy in that browser is then removed. A set you study from someone's share link is added to your account only when you are signed in and press "save to my sets" on it, with the progress you made in that browser. While you are signed in, your browser also keeps a copy on your
+Dimpy sent you, so another phone or computer picks up where you left off. A community deck you study before signing in is added to your account as your own set, with your progress on it, the next time your study page opens in that browser while you are signed in. The copy in that browser is then removed. A set you make before signing in works the same way: its cards and your progress stay in that browser and are not sent to us until your study page opens there while you are signed in. A set you study from someone's share link is added to your account only when you are signed in and press "save to my sets" on it, with the progress you made in that browser. While you are signed in, your browser also keeps a copy on your
 device, with the id of the account it belongs to. With it we keep the hours you studied in (the last 1,000), to count your study streak, and your study settings
 (each set's exam plan, the mode you used last and whether review is on, how you sort your sets and whether your streak
 is hidden), so they follow you to another device. With
@@ -61,7 +61,8 @@ browser shrinks the picture to 128 by 128 pixels before it is sent. Both show on
 display name and your picture are copied into Cramdeck's public library, where anyone can find it, open it, study it
 and, if signed in, save their own copy. Publishing is up to you, set by set. When someone saves or reports a deck, we
 keep which account did it, so each account counts once; that record is deleted when the deck comes down. A deck that
-three accounts report is hidden until we look at it. Do not put anything private in a set you publish.
+three accounts report is hidden until we look at it. When a deck is first reported, and again when it is hidden, we
+get an email with its link and the number of reports, never who reported it. Do not put anything private in a set you publish.
 
 **Crews, if you join one:** a crew is a private study group or class. Its members see each other's display name and
 picture, the decks members add to it (a copy of the set's cards as they were when added) and the crew's exam date. A member who connects an AI app lets that app see all of this too.
@@ -98,7 +99,7 @@ covers those texts and how to turn them off). That is for Dimpy accounts only. W
 | Cloudflare | Everything Cramdeck stores | It hosts Cramdeck's servers and databases |
 | Clerk | Your sign-in, if you sign in through Clerk | It handles authentication (email or Google) and issues signed session tokens that Cramdeck verifies. Clerk keeps its own records under its own privacy policy |
 | Google | Your sign-in, if you use "continue with google" | It confirms who you are and sends us your Google ID and first name. Google keeps its own records under its own privacy policy |
-| Dimpy (also ours) | With a Dimpy account only: the number you type to log in; your sets' titles, how many cards each has, how many are known and due, when you last studied and any exam date and readiness; your study page link and a set's own link, for its texts; the crew name, deck title and who added it when someone adds a deck to your crew. Cramdeck gets back your first name, time zone and Dimpy plan for your study page. For any account: when a deck you published is reported, its link and how many reports it has, never who reported it | To log you in, remind you what is due, tell you about a new crew deck, make sets when you ask, help you study when you text it, and text us when a deck is reported so we can look at it |
+| Dimpy (also ours) | With a Dimpy account only: the number you type to log in; your sets' titles, how many cards each has, how many are known and due, when you last studied and any exam date and readiness; your study page link and a set's own link, for its texts; the crew name, deck title and who added it when someone adds a deck to your crew. Cramdeck gets back your first name, time zone and Dimpy plan for your study page. | To log you in, remind you what is due, tell you about a new crew deck, make sets when you ask, help you study when you text it |
 | jsDelivr | Requests from our server for the files that show math and chemistry (KaTeX) and that read your files on your device (pdf.js, Tesseract), with nothing about you | Showing formulas and reading files. Your browser gets these files from us |
 | Your phone carrier and Dimpy's texting provider | The sign-in text and reminder texts | Delivering texts, as Dimpy's privacy policy describes |
 
@@ -118,6 +119,7 @@ study page, your sets, share links and crews ask search engines not to list them
 |---|---|
 | Study sets | You delete them, you make a 41st (the oldest goes), or your Dimpy account is deleted |
 | Your progress kept with your account | Deleted with its set or your account. The copy in your browser stays on your device until you log out, another account signs in there, or you clear it |
+| A set you make without an account | Only in the browser you made it in, until you delete it there, clear that browser's data or sign in, which moves it to your account (if your account already has 40 sets, it stays in that browser until there is room). Logging out, or a different account signing in on that browser, also deletes it. Some browsers clear it by themselves when you have not visited for a while |
 | The hours you studied in (for your streak) | The last 1,000 are kept; deleted with your account |
 | A share link | The end you picked, you stop sharing, or the set is deleted |
 | Your profile name and picture | You change them, or your account is deleted |

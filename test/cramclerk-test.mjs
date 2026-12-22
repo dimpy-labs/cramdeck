@@ -94,11 +94,14 @@ test('coming back from Google signed in goes to the sets with no click, as a new
   const script = html.match(/<script nonce="[^"]+">([^]*?)<\/script>/)[1];
   const elements = Object.fromEntries(['clerkMount', 'clkReady', 'clkWho', 'clkErr', 'clkGo', 'clkSwitch', 'clkLoad'].map((id) => [id, { hidden: false, disabled: false, remove() {} }]));
   const kept = new Map(), sessionStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
-  let onLoad, opts, went = '';
-  const clerk = { isSignedIn: false, session: null, user: null, load: async () => {}, addListener: () => {}, mountSignIn: (_, o) => { opts = o; }, signOut: async () => {} };
+  let onLoad, opts, loaded, went = '';
+  const clerk = { isSignedIn: false, session: null, user: null, load: async (o) => { loaded = o; }, addListener: () => {}, mountSignIn: (_, o) => { opts = o; }, signOut: async () => {} };
   const run = () => vm.runInNewContext(script, { window: { Clerk: clerk, addEventListener: (_, fn) => { onLoad = fn; } }, document: { getElementById: (id) => elements[id] }, location: { replace: (to) => { went = to; } }, sessionStorage, fetch: async () => ({ ok: true, json: async () => ({ ok: true, to: '/study' }) }) });
   run();
   await onLoad();
+  // "already have an account? sign in" stays here: Clerk's hosted page would leave them signed out of Cramdeck.
+  assert.equal(loaded.signInUrl, '/signin/clerk');
+  assert.equal(loaded.signUpUrl, '/signin/clerk');
   assert.equal(opts.signUpForceRedirectUrl, '/signin/clerk');
   assert.equal(opts.signUpFallbackRedirectUrl, '/signin/clerk');
   Object.assign(clerk, { isSignedIn: true, session: { getToken: async () => 't' }, user: { firstName: 'Maya' } });
@@ -119,9 +122,9 @@ test('clerk sign-in: RS256 JWKS verify, account lifecycle, Dimpy isolation, and 
     return new Response('', { status: 500 });
   };
 
-  // Landing shows plain "sign in" (no Google logo, no Dimpy login); /dimpyonboarding redirects to /signin/clerk.
+  // Landing leads with "make a set" and links a plain "sign up free" (no Google logo, no Dimpy login); /dimpyonboarding redirects to /signin/clerk.
   const land = await (await w.req('/')).text();
-  assert.match(land, /<a class="btn dark" href="\/signin\/clerk">sign in<\/a>/);
+  assert.match(land, /<a class="btn dark" href="\/new">make a set<\/a>[^]*<a href="\/signin\/clerk">sign up free<\/a>/);
   assert.doesNotMatch(land, /log in with dimpy|class="g"/);
   assert.equal((await w.req('/dimpyonboarding')).headers.get('location'), '/signin/clerk');
   const page = await w.req('/signin/clerk');

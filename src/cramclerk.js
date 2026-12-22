@@ -133,7 +133,10 @@ ${FOOT_CSS}
 .clk-err{color:var(--bad);font-weight:600;font-size:.9375rem;margin:0}
 .clk-alt{font-size:.875rem;color:var(--muted);text-align:center}.clk-alt a{color:var(--ink);font-weight:600}
 #clerkMount{width:100%;display:flex;justify-content:center}
-</style></head><body class="frame w-read">${band({ signin: false, h1: end ? (end.del ? 'deleting your account' : 'logging out') : 'sign in' })}
+#clerkMount :is(.cl-headerTitle,.cl-headerSubtitle):empty{display:none}
+#clerkMount .cl-headerTitle{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.45rem;line-height:1.2}
+#clerkMount .cl-headerSubtitle{font-size:.9375rem;color:var(--ink2)}
+</style></head><body class="frame w-read">${band({ signin: false, h1: end ? (end.del ? 'deleting your account' : 'logging out') : 'sign in or sign up' })}
 <main id="main" class="sheet"><div class="in"><div class="clk">
 <div id="clerkMount"><p id="clkLoad" style="color:var(--muted)">loading sign-in...</p></div>
 <div id="clkReady" class="clk-card" hidden><h2 id="clkWho">continue to cramdeck</h2><p>your study sets stay synced to this account.</p><div class="clk-acts"><button class="b1 full" id="clkGo" type="button">continue</button><button class="b2 full" id="clkSwitch" type="button">use a different account</button></div></div>
@@ -149,7 +152,9 @@ ${FOOT_CSS}
   // Clerk's form sits straight on the page, with no card of its own, in the page's colors and pill buttons.
   const flat={background:'transparent',boxShadow:'none',border:'0'},pill={borderRadius:'99px',minHeight:'2.75rem',boxShadow:'none'};
   const LOOK={variables:{colorPrimary:'var(--btn)',colorPrimaryForeground:'var(--btn-ink)',colorForeground:'var(--ink)',colorMutedForeground:'var(--muted)',colorBackground:'var(--card)',colorInput:'var(--card)',colorInputForeground:'var(--ink)',colorNeutral:'var(--ink)',fontFamily:'Instrument, system-ui, sans-serif'},
-    elements:{cardBox:Object.assign({width:'100%',maxWidth:'22rem',overflow:'visible'},flat),card:Object.assign({padding:'0'},flat),footer:Object.assign({backgroundImage:'none'},flat),footerAction:{justifyContent:'center'},headerTitle:{display:'none'},headerSubtitle:{display:'none'},socialButtonsBlockButton:Object.assign({border:'1.5px solid var(--line2)'},pill),formButtonPrimary:pill,formFieldInput:{minHeight:'2.75rem',borderRadius:'.8rem'}}};
+    elements:{cardBox:Object.assign({width:'100%',maxWidth:'22rem',overflow:'visible'},flat),card:Object.assign({padding:'0'},flat),footer:Object.assign({backgroundImage:'none'},flat),footerAction:{justifyContent:'center'},socialButtonsBlockButton:Object.assign({border:'1.5px solid var(--line2)'},pill),formButtonPrimary:pill,formFieldInput:{minHeight:'2.75rem',borderRadius:'.8rem'}}};
+  // The first step's heading is the page's own h1. Later steps keep Clerk's (create your account, verify your email).
+  const FIRST={signIn:{start:{title:'',titleCombined:'',subtitle:'',subtitleCombined:''}}};
   const fail=(m)=>{err.textContent=m;err.hidden=false;sent=false;goBtn.disabled=false};
   async function finish(){
     if(sent)return;sent=true;err.hidden=true;goBtn.disabled=true;
@@ -195,7 +200,8 @@ ${FOOT_CSS}
   window.addEventListener('load',async function(){
     if(!window.Clerk){const l=document.getElementById('clkLoad');if(l)l.remove();return fail('sign-in could not load. refresh and try again.')}
     try{
-      await window.Clerk.load({ui:window.__internal_ClerkUICtor?{ClerkUI:window.__internal_ClerkUICtor}:undefined});
+      // Clerk's own links ("already have an account?") stay on this page: its hosted page never sets Cramdeck's cookie.
+      await window.Clerk.load({signInUrl:'/signin/clerk',signUpUrl:'/signin/clerk',localization:FIRST,ui:window.__internal_ClerkUICtor?{ClerkUI:window.__internal_ClerkUICtor}:undefined});
       const l=document.getElementById('clkLoad');if(l)l.remove();
       if(END)return end();
       window.Clerk.addListener((st)=>{if(accepting&&st&&st.session&&st.session.status!=='pending'&&!sent)finish()});
