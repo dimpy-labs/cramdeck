@@ -142,3 +142,14 @@ test('learn types a card picked right in the very next round', () => {
     return out`)();
   assert.deepEqual(rounds, [Array(7).fill(0), Array(7).fill(1)]);
 });
+
+test('sharing again reuses the live link of the same length until half its time is gone', async () => {
+  const { addShare, listShares } = await import('../src/cards.js');
+  const kv = new Map([['cards:x', JSON.stringify({ title: 'Bio', cards: [] })]]);
+  const env = { DB: { prepare: () => ({ bind: (k, v) => ({ first: async () => (kv.has(k) ? { value: kv.get(k) } : null), run: async () => { kv.set(k, v); } }) }) } };
+  const t = Date.now(), H = 3600000;
+  const a = await addShare(env, 'x', 1, t);
+  assert.equal((await addShare(env, 'x', 1, t + 11 * H)).sh, a.sh);
+  assert.notEqual((await addShare(env, 'x', 1, t + 13 * H)).sh, a.sh);
+  assert.equal((await listShares(env, t + 13 * H)).length, 2);
+});

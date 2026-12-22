@@ -256,7 +256,66 @@ test('logging out and deleting go through the Clerk page, which ends Clerk\'s se
   assert.equal(await whose('not a token', uid), false);
 });
 
+test('the sign-in page says why to sign up, and names the deck they came to save', async () => {
+  const w = await world({ ...CLERK_KEYS });
+  const page = async (cookie) => (await w.req('/signin/clerk', { headers: cookie ? { cookie } : {} })).text();
+  const line = '<p class="sub">free. no ads. no trackers.</p>';
+  const plain = await page();
+  assert.ok(plain.includes(`<h1>sign in or sign up</h1>${line}`));
+  const deck = await page('__Host-keep=0123456789ab');
+  assert.ok(deck.includes(`<h1>sign in or sign up to save this deck</h1>${line}`));
+  assert.doesNotMatch(deck, /0123456789ab/);
+  assert.ok((await page('__Host-keep=<b>x</b>')).includes('<h1>sign in or sign up</h1>'));
+  // Logging out or deleting shows neither, even with a deck waiting.
+  for (const end of ['out', `del.${'a'.repeat(32)}`]) assert.doesNotMatch(await page(`__Host-clerk=${end}; __Host-keep=0123456789ab`), /no trackers|save this deck/);
+});
+
 test('a Clerk session that still owes a step is not signed in', async () => {
   const w = await world({ ...CLERK_KEYS });
   await assert.rejects(() => mockClerkSignIn(w, 'user_pat', 'Pat', { sts: 'pending' }), /401/);
+});
+
+test('signed out, /study goes to sign-in without looping, and an ended link offers a sign-in button', async () => {
+  const w = await world(CLERK_KEYS);
+  const at = async (path, cookie) => w.req(path, cookie ? { headers: { cookie } } : {});
+  // No cookie, no link: to sign-in, which shows its form and does not send them back.
+  for (const path of ['/study', '/study?why=saved']) {
+    const r = await at(path);
+    assert.equal(r.status, 303, path);
+    assert.equal(r.headers.get('location'), '/signin/clerk', path);
+    assert.equal(r.headers.get('set-cookie'), null, path);
+  }
+  assert.equal((await at('/signin/clerk')).status, 200);
+  // A cookie that no longer works is cleared on the way; the sign-in page renders even if it is still sent.
+  for (const stale of ['__Host-o=user-x.1.aa.bb', '__Host-o=junk']) {
+    const r = await at('/study', stale);
+    assert.equal(r.headers.get('location'), '/signin/clerk');
+    assert.match(r.headers.get('set-cookie'), /^__Host-o=; Path=\/; Max-Age=0/);
+    assert.equal((await at('/signin/clerk', stale)).status, 200);
+  }
+  // A link that ended is still said to have ended, with a button to sign in.
+  for (const r of [await at('/study?u=expired'), await w.post('/signin', { u: 'expired' }), await w.post('/study', { u: 'expired', act: 'cards_new' })]) {
+    assert.equal(r.status, 404);
+    const html = await r.text();
+    assert.match(html, /Link expired/);
+    assert.match(html, /<a class="go" href="\/signin\/clerk">sign in<\/a><a class="b2" href="\/">back to cramdeck<\/a>/);
+  }
+  // A POST with no token is as before: not a redirect. Signed in, an ended link leads to the sets.
+  assert.equal((await w.post('/study', { act: 'cards_new' })).status, 404);
+  const { u } = await mockClerkSignIn(w, 'user_maya', 'Maya');
+  assert.equal((await at('/study', `__Host-o=${u}`)).status, 200);
+  assert.match(await (await at('/study?u=expired', `__Host-o=${u}`)).text(), /href="\/study">go to your sets<\/a>/);
+  // The installed app opens /study, so it gets the same redirect; the service worker keeps only pages that loaded.
+  assert.equal((await (await at('/study.webmanifest')).json()).start_url, '/study');
+  assert.match(await (await at('/sw.js')).text(), /if\(r\.ok\)/);
+});
+
+test('without Clerk, a signed-out /study and an ended link are as they were', async () => {
+  const w = await world();
+  const r = await w.req('/study');
+  assert.equal(r.status, 404);
+  const html = await r.text();
+  assert.match(html, /Link expired/);
+  assert.match(html, /<a class="go" href="\/">back to cramdeck<\/a>/);
+  assert.doesNotMatch(html, /signin\/clerk/);
 });

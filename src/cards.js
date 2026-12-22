@@ -5,7 +5,7 @@ import { hmac, sameText } from './crypto.js';
 import { getState, setState } from './state.js';
 import { withMath, renderMath } from './math.js';
 import { VENDOR } from './vendor.js';
-import { band, tabs, foot, FOOT_CSS, FRAME_CSS, FRAME_JS, PFP_CSS } from './frame.js';
+import { band, tabs, foot, FOOT_CSS, FRAME_CSS, FRAME_JS, SHARE_JS, PFP_CSS, ogPic } from './frame.js';
 import { FSRS_JS } from './fsrs.js';
 
 // "<uid>.<id>.<sig>": the same shape as the calendar feed link (src/ics.js), signed per kind of page.
@@ -26,7 +26,10 @@ const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b
 // alive"): "<uid>.<id>.<sh>.<until>.<sig>", until in ms or 0 for no end. The signature covers the end date, so it can't
 // be stretched; the record in `shares` is what "stop sharing" deletes, and the link dies with it or with the set.
 export const SHARE_DAYS = [1, 7, 30, 0];
+export const SHARE_DEFAULT_DAYS = 30; // when the student picks no length
 export const shareLink = async (env, uid, id, sh, until) => `${env.PUBLIC_URL}/cards/${uid}.${id}.${sh}.${until}.${(await hmac(env.STATE_KEY, `share:${uid}:${id}:${sh}:${until}`)).slice(0, 32)}`;
+// The address to send for one record in `shares`: the short one when it has a code.
+export const shareUrl = async (env, s) => s.code ? `${env.PUBLIC_URL}/s/${s.code}` : shareLink(env, env.USER_ID, s.id, s.sh, s.until);
 export async function readShareLink(env, token, now = Date.now()) {
   const m = /^([\w-]{1,64})\.([0-9a-f]{24})\.([0-9a-f]{8})\.(\d{1,14})\.([0-9a-f]{32})$/.exec(String(token || ''));
   if (!m || !env.STATE_KEY || !sameText(m[5], (await hmac(env.STATE_KEY, `share:${m[1]}:${m[2]}:${m[3]}:${m[4]}`)).slice(0, 32))) return null;
@@ -44,6 +47,21 @@ export async function readShortLink(db, code, now = Date.now()) {
   const r = db ? await db.prepare('SELECT owner, set_id, sh, until FROM share_links WHERE code = ?').bind(code).first() : null;
   return r && !(r.until && r.until < now) ? { uid: r.owner, id: r.set_id, sh: r.sh, until: r.until } : null;
 }
+// How many times a share link was opened, and its set saved from it: totals on the link's row, nothing about who. what:
+// 'open' or 'save'. It never throws, so a database without the columns (index.sql) only goes uncounted. table: another
+// table with code, opens and saves columns, named in our own code only.
+export async function countShare(db, code, what, table = 'share_links') {
+  const col = { open: 'opens', save: 'saves' }[what];
+  if (!db || !col) return;
+  try { await db.prepare(`UPDATE ${table} SET ${col} = ${col} + 1 WHERE code = ?`).bind(code).run(); } catch { console.error('share count failed'); }
+}
+// An owner's totals by share id (sh), for their list on /me. None if the columns or the database are not there.
+export async function shareCounts(db, owner) {
+  try { return Object.fromEntries((await db.prepare('SELECT sh, opens, saves FROM share_links WHERE owner = ?').bind(owner).all()).results.map((r) => [r.sh, r])); } catch { return {}; }
+}
+// Link preview fetchers and bots by their User-Agent, and requests with none: not a person opening the link. (Cubot is
+// a phone maker.)
+export const isBot = (ua) => !ua || /(?<!cu)bot|crawl|spider|preview|externalhit|meta-external|whatsapp|headless|curl|wget|python/i.test(ua);
 async function forgetShort(env, shares) {
   for (const s of shares) if (s.code) await env.INDEX?.prepare('DELETE FROM share_links WHERE code = ?').bind(s.code).run();
 }
@@ -53,7 +71,10 @@ export async function listShares(env, now = Date.now()) {
 }
 export async function addShare(env, id, days, now = Date.now()) {
   if (!(await getPage(env, 'cards', id))) return null;
-  const d = SHARE_DAYS.includes(Number(days)) ? Number(days) : 7;
+  const d = SHARE_DAYS.includes(Number(days)) ? Number(days) : SHARE_DEFAULT_DAYS;
+  // Sharing again gives the live link of the same length, not one more, while at least half its time is left.
+  const live = (await listShares(env, now)).find((x) => x.id === id && (d ? x.until - x.at === d * 86400000 && x.until - now >= d * 43200000 : !x.until));
+  if (live) return live;
   const s = { sh: [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join(''), id, until: d ? now + d * 86400000 : 0, at: now };
   // No index, or it failed: the share still works through its long link.
   if (env.INDEX) {
@@ -209,10 +230,12 @@ async function deviceMath(){if(!D.cards.some((c)=>/[$][^$]+[$]|[\\\\][(]/.test(c
 try{const katex=(await import('${VENDOR}/katex.mjs')).default;await import('${VENDOR}/contrib/mhchem.mjs');const l=document.createElement('link');l.rel='stylesheet';l.href='/katex/katex.min.css';document.head.append(l);
 const p=document.createElement('p'),esc=(t)=>{p.textContent=t;return p.innerHTML};for(const c of D.cards){c.fh=renderMath(katex,esc,c.front);c.bh=renderMath(katex,esc,c.back)}
 if($('st').hidden)overview();else if(mode==='flip'&&q[i]!=null){put($('front'),ask(q[i]),askH(q[i]));put($('back'),answer(q[i]),answerH(q[i]))}}catch(e){console.error(e)}}`;
+// What a texted deck link says under the title. raw.origin is set only for a deck anyone with the link can open.
+export const deckLine = (n) => `${n} flashcard${n === 1 ? '' : 's'}, free to study, no sign-up`;
 export const cardsHtml = (raw, nonce) => { const { deck, math } = withMath(raw); const nav = raw.own ? { signed: true, back: { href: '/study', label: 'your sets' } } : raw.nav || { signed: false }; return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(deck.title)} · flashcards</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)"><meta name="robots" content="noindex">
-<meta property="og:title" content="${esc(deck.title)}"><meta property="og:description" content="${deck.cards.length} flashcards on cramdeck"><meta property="og:site_name" content="Cramdeck">
+${raw.origin ? `<meta property="og:title" content="${esc(deck.title)}"><meta property="og:description" content="${deckLine(deck.cards.length)}"><meta property="og:site_name" content="Cramdeck">${ogPic(raw.origin)}` : ''}
 ${math ? '<link rel="stylesheet" href="/katex/katex.min.css">' : ''}<style>${PAGE_CSS}
 ${CRAM_CSS}
 :root{--rate-again-bg:var(--bad-bg);--rate-again-ink:var(--bad);--rate-again-border:var(--bad);--rate-hard-bg:var(--hl-soft);--rate-hard-ink:var(--ink);--rate-hard-border:var(--accent);--rate-good-bg:var(--good-bg);--rate-good-ink:var(--good);--rate-good-border:var(--good);--rate-easy-bg:var(--card);--rate-easy-ink:var(--ink);--rate-easy-border:var(--line2);
@@ -346,6 +369,7 @@ ${band({ signed: nav.signed, me: raw.me || nav.me || null, active: raw.own ? 'se
 <main id="main" class="sheet"><div class="in">
 <div id="chapHome"><div class="opts-row" id="chaps" role="group" aria-label="chapters to study" hidden></div></div>
 <button class="b1 full" id="go" type="button">study</button>
+${raw.keep ? '<p class="fine" style="margin:-.2rem 0 .8rem;text-align:center">free, no account needed</p>' : ''}
 <div id="modesHome"><div class="modes" id="modes" role="group" aria-label="study mode"><button data-m="flip" class="on">flashcards</button><button data-m="learn" id="learnBtn">learn</button><button data-m="match" id="matchBtn">match</button><button data-m="test" id="testBtn">test</button></div></div>
 ${raw.device ? `<div class="plan keep"><div><b>this set is only in this browser</b><p>it won't show on your other devices, and clearing your browser data deletes it.</p></div><a class="b2 sm" href="/dimpyonboarding">sign up free</a></div>` : ''}
 <div class="ostats"><div class="stat"><b id="oKnown"></b><div class="meter"><i id="oKnownM"></i></div></div><div class="stat"><b id="oDue"></b><span id="oMin"></span></div>
@@ -355,7 +379,7 @@ ${raw.device ? `<div class="plan keep"><div><b>this set is only in this browser<
 <div class="plan" id="planPanel" hidden><b>your exam plan</b><div class="days" id="days"></div><button class="chip" id="finalChip" type="button">crunch mode: weakest cards first in the last 3 days</button></div></div>
 <h2 class="sec">options</h2><div id="chipsHome"><div class="opts-row" id="chips"><button class="chip" id="side">answer with: definition</button><button class="chip" id="shuf">shuffle</button><button class="chip" id="stars">starred only</button></div></div>
 <h2 class="sec">terms <small id="tCount"></small></h2><div id="terms"></div>
-${raw.own ? `<div class="acts2"><button class="b2 sm" id="shareBtn" type="button" aria-haspopup="dialog">share</button><a class="b2 sm" href="/study/edit/${esc(raw.own.id)}?back=${encodeURIComponent(raw.own.back)}">edit</a>${visChip(raw)}</div>
+${raw.own ? `<div class="acts2"><button class="b2 sm" id="shareBtn" type="button">share</button><a class="b2 sm" href="/study/edit/${esc(raw.own.id)}?back=${encodeURIComponent(raw.own.back)}">edit</a>${visChip(raw)}<button class="link" id="shareFor" type="button" aria-haspopup="dialog">link length</button></div>
 ${visPanel(raw)}` : ''}
 ${raw.device ? `<div class="acts2"><a class="b2 sm" href="/new?edit=${esc(raw.device)}">edit</a><button class="b2 sm" id="delBtn" type="button" aria-haspopup="dialog">delete</button></div>` : ''}
 ${raw.save ? '<div class="acts2"><button class="b2 sm" id="saveBtn" type="button">save to my sets</button></div>' : ''}
@@ -390,12 +414,13 @@ ${nav.signed ? tabs(raw.own ? 'sets' : nav.active || '') : ''}
 <dialog class="dlg" id="gearDlg" aria-labelledby="gearH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="gearH">options</h2><div id="chapGear"></div><p class="lbl">mode</p><div id="modesGear"></div><p class="lbl">study</p><div id="chipsGear"></div></dialog>
 ${raw.own ? `<dialog class="dlg" id="shareDlg" aria-labelledby="shareH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="shareH">share ${esc(deck.title)}</h2>
 <form method="post" action="/study"><input type="hidden" name="u" value="${esc(raw.own.u)}"><input type="hidden" name="act" value="share"><input type="hidden" name="v" value="cards:${esc(raw.own.id)}"><input type="hidden" name="back" value="/me">
-<div class="opts2">${[[1, '1 day'], [7, '7 days'], [30, '30 days'], [0, 'no end date']].map(([n, l]) => `<label><input type="radio" name="days" value="${n}"${n === 7 ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
-<button class="b1 full">make the link</button></form></dialog>` : ''}
+<div class="opts2">${[[1, '1 day'], [7, '7 days'], [30, '30 days'], [0, 'no end date']].map(([n, l]) => `<label><input type="radio" name="days" value="${n}"${n === SHARE_DEFAULT_DAYS ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+<button class="b1 full">share</button></form><p>you can see or stop your links under <a href="/me">you</a>.</p></dialog>` : ''}
 ${raw.device ? '<dialog class="dlg" id="delDlg" aria-labelledby="delH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="delH">delete this set?</h2><p>this deletes the set and your progress for good.</p><button class="b1 full" id="delYes" type="button">delete it</button></dialog>' : ''}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div><div class="vh" id="sr" aria-live="polite"></div>
 <script nonce="${nonce}">
 ${FRAME_JS}
+${raw.own ? SHARE_JS : ''}
 ${raw.device ? DEVICE_JS : ''}
 const MASCOT_SVG=${data(MASCOT)},D=${raw.device ? `deviceDeck(${data(raw.device)})` : data(deck)},K='dimpy-cards-'+(D.sid||location.pathname.split('/').pop().split('.')[1]),DAY=864e5,N=D.cards.length,TAB=String.fromCharCode(9),NL=String.fromCharCode(10),ROUND=7;holdFor(D.who||'');
 let S=JSON.parse(localStorage.getItem(K)||'{}'),order=D.cards.map((_,i)=>i),q=[],i=0,all=false,mode='flip',onlyStar=false,shuffled=false,known=0,missed=[],busy=false,termFirst=true,brw=false;
@@ -640,7 +665,7 @@ $('typed').onsubmit=(e)=>{e.preventDefault();if(busy)return;const t=$('ans').val
 $('idk').onclick=()=>verdict(0,'');
 function test(list){['study','done'].forEach((x)=>$(x).style.display='none');$('grid').hidden=true;const f=$('test');f.hidden=false;f.innerHTML='';window.scrollTo(0,0);
 const cards=list||(crunch()?shuffle(pool().slice(0,20)):shuffle(pool().slice()).slice(0,20)),kinds=N>=4?['mc','tf','typed']:['tf','typed'];
-$('bar').style.width='0%';$('pos').textContent=cards.length+' questions';$('cl').textContent='';$('ck').textContent='';
+$('bar').style.width='0%';$('pos').textContent=cards.length+' question'+(cards.length===1?'':'s');$('cl').textContent='';$('ck').textContent='';
 const qs=cards.map((n,k)=>{let kind=kinds[k%kinds.length];if(kind==='typed'&&askH(n))kind=N>=4?'mc':'tf';const box=document.createElement('div');box.className='tq';const h=document.createElement('h3'),pr=document.createElement('p');box.append(h,pr);
 const qd={n,kind,box};const opt=(name,value,label,html)=>{const l=document.createElement('label'),r=document.createElement('input'),sp=document.createElement('span');r.type='radio';r.name=name;r.value=value;put(sp,label,html);l.append(r,sp);box.append(l)};
 if(kind==='mc'){h.textContent=(k+1)+'. pick the '+(termFirst?'definition':'term');put(pr,ask(n),askH(n));
@@ -671,11 +696,11 @@ function match(){['study','done'].forEach((x)=>$(x).style.display='none');$('gri
 const set=shuffle(pool().slice()).slice(0,6);left=set.length;pen=0;firstTile=null;
 const tiles=shuffle(set.flatMap((n)=>[[n,D.cards[n].front,D.cards[n].fh],[n,D.cards[n].back,D.cards[n].bh]]));
 tiles.forEach(([n,t,h])=>{const b=document.createElement('button');b.className='tile';put(b,t,h);b.dataset.n=n;b.onclick=()=>tap(b);$('grid').append(b)});
-const best=Number(localStorage.getItem(K+'-best'))||0;$('cl').textContent=best?'best '+(best/10).toFixed(1)+'s':'';$('ck').textContent=left+' pairs';$('bar').style.width='0%';
+const best=Number(localStorage.getItem(K+'-best'))||0;$('cl').textContent=best?'best '+(best/10).toFixed(1)+'s':'';$('ck').textContent=left+' pair'+(left===1?'':'s');$('bar').style.width='0%';
 $('pos').textContent='0.0s';mt=Date.now();timer=setInterval(()=>{$('pos').textContent=((Date.now()-mt)/1000+pen).toFixed(1)+'s'},100)}
 function tap(b){if(b.classList.contains('gone')||b===firstTile)return;if(!firstTile){firstTile=b;b.classList.add('sel');return}
 const a=firstTile;firstTile=null;a.classList.remove('sel');
-if(a.dataset.n===b.dataset.n){[a,b].forEach((x)=>{x.classList.add('ok');setTimeout(()=>x.classList.add('gone'),220)});left--;$('ck').textContent=left+' pairs';$('bar').style.width=Math.round(100*(1-left/($('grid').children.length/2)))+'%';
+if(a.dataset.n===b.dataset.n){[a,b].forEach((x)=>{x.classList.add('ok');setTimeout(()=>x.classList.add('gone'),220)});left--;$('ck').textContent=left+' pair'+(left===1?'':'s');$('bar').style.width=Math.round(100*(1-left/($('grid').children.length/2)))+'%';
 if(!left){clearInterval(timer);const t=Math.round(((Date.now()-mt)/1000+pen)*10),best=Number(localStorage.getItem(K+'-best'))||0;if(!best||t<best)localStorage.setItem(K+'-best',String(t));
 $('grid').hidden=true;$('done').style.display='block';cheer(!best||t<best);$('dh').textContent=(t/10).toFixed(1)+' seconds';$('dp').textContent=!best||t<best?'new best on this set.':'your best is '+(best/10).toFixed(1)+'s.';$('more').textContent='play again';$('more').style.display='';$('more').onclick=match;$('all').style.display='none';ladder(true)}}
 else{pen+=1;[a,b].forEach((x)=>{x.classList.add('bad');setTimeout(()=>x.classList.remove('bad'),450)})}}
@@ -747,16 +772,16 @@ const on=Boolean(S[n]&&S[n].star);st.type='button';st.className='tstar'+(on?' on
 $('go').onclick=()=>start(lastMode());
 $('close').onclick=()=>{swapSoft=true;if(history.state&&history.state.st&&history.length>1)history.back();else{view(false,false);history.replaceState({st:false},'',location.pathname)}};
 $('toSet').onclick=()=>$('close').click();$('gear').onclick=()=>$('gearDlg').showModal();
-if($('shareBtn'))$('shareBtn').onclick=()=>$('shareDlg').showModal();
+if($('shareBtn'))$('shareBtn').onclick=shareForm($('shareDlg'),$('shareFor'),()=>[D.title,N]);
 // A signed-in viewer of someone's share link: "save to my sets" adds the deck to their own account with the progress
 // made in this browser (POST /merge, the sign-in cookie says whose). Never by itself. Then this browser's copy goes.
 if($('saveBtn'))$('saveBtn').onclick=async()=>{const b=$('saveBtn');b.disabled=true;let j=null;
-try{const r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({src:K.slice(12),title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter})),prog:S,exam:localStorage.getItem(K+'-exam')||undefined})});j=r.ok?await r.json():null}catch(e){}
+try{const r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({src:K.slice(12),title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter})),prog:S,from:location.pathname.split('/')[2],exam:localStorage.getItem(K+'-exam')||undefined})});j=r.ok?await r.json():null}catch(e){}
 if(j&&j.ok){Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k));return location.assign('/study?why=saved')}
 b.disabled=false;toast(j&&j.why==='full'?'you have 40 sets, the most an account holds. delete one, then save again.':"couldn't save it. try again.",6000)};
 // Signed out: the press keeps the deck in this browser (keep marks a share link's deck as asked for), and the sets page
 // adds it with the progress once they are signed in (src/studyhome.js guestUp).
-document.querySelectorAll('[data-keep]').forEach((b)=>{b.onclick=()=>{try{localStorage.setItem(K+'-d',JSON.stringify({keep:1,title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter}))}))}catch(e){return toast('this browser has no room to keep the deck. sign in, then open it again to save it.',8000)}
+document.querySelectorAll('[data-keep]').forEach((b)=>{b.onclick=()=>{try{localStorage.setItem(K+'-d',JSON.stringify({keep:1,from:location.pathname.split('/')[2],title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter}))}))}catch(e){return toast('this browser has no room to keep the deck. sign in, then open it again to save it.',8000)}
 save.d=1;location.assign('/dimpyonboarding')}});
 addEventListener('popstate',(e)=>{const st=Boolean(e.state&&e.state.st);if(st!==!$('st').hidden)view(st,false)});
 ${raw.device ? `$('delBtn').onclick=()=>$('delDlg').showModal();$('delYes').onclick=()=>{Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k));location.replace('/new')};deviceMath();
@@ -812,7 +837,11 @@ function csvPair(l) {
 }
 export function parseCards(text, limit = 300) {
   let chapter = '';
-  return String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => {
+  const all = String(text || '').replace(/^\uFEFF/, '').trim();
+  // Quizlet can put a semicolon between cards instead of a new line: only when it is all one line and every part is a card.
+  const semi = all.replace(/;$/, '').split(';');
+  const bySemi = semi.length > 1 && !/[\r\n"]| - |: | = /.test(all) && [/^[^\t]+\t[^\t]+$/, /^[^,\t]+,[^,\t]+$/].some((r) => semi.every((s) => r.test(s)));
+  return (bySemi ? semi : all.split(/\r?\n/)).map((line) => {
     const l = line.trim();
     // "## Cells" puts the lines under it in that chapter; a bare "##" ends it.
     const head = /^##(?:\s+(.*))?$/.exec(l);

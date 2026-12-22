@@ -5,12 +5,24 @@ import { CRAM_MARK } from './cards.js';
 
 export const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// The picture a messaging app shows for a link to this page (src/previewpic.js), at the full address those apps need.
+export const ogPic = (origin) => `<meta property="og:image" content="${esc(origin)}/img/preview.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="a flashcard that says: cramdeck, know it by exam day."><meta name="twitter:card" content="summary_large_image">`;
+
 // A profile picture, or the first letter of the name in a circle.
 export const pfp = (name, pic, cls = 'pfp') => pic ? `<img class="${cls}" src="${esc(pic)}" alt="">` : `<span class="${cls} none" aria-hidden="true">${esc(String(name || '?').trim()[0] || '?').toUpperCase()}</span>`;
 export const PFP_CSS = `.pfp{width:1.6rem;height:1.6rem;border-radius:50%;object-fit:cover;flex:none;display:inline-grid;place-items:center;background:var(--hl-soft);color:var(--ink);font-weight:700;font-size:.8125rem}`;
 
 // The Dimpy Labs mark (the d and its typing cursor), from dimpylabs-site/brand/logo-mark.svg.
 export const LABS_MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48.00 48" aria-hidden="true"><path fill="#14151a" transform="translate(2.45 36)" d="M9.46 0.44Q6.97 0.44 5.13 -0.79Q3.3 -2.03 2.31 -4.31Q1.32 -6.58 1.32 -9.74Q1.32 -12.9 2.31 -15.18Q3.3 -17.45 5.13 -18.69Q6.97 -19.92 9.46 -19.92Q11.07 -19.92 12.34 -19.34Q13.61 -18.75 14.46 -17.83Q15.31 -16.9 15.63 -15.86L15.26 -15.07V-26H18.97V0H15.53L15.33 -4.67L15.83 -4.02Q15.42 -2.7 14.51 -1.68Q13.61 -0.67 12.33 -0.12Q11.05 0.44 9.46 0.44ZM10.06 -2.97Q11.67 -2.97 12.84 -3.79Q14 -4.61 14.63 -6.13Q15.26 -7.65 15.26 -9.74Q15.26 -11.89 14.63 -13.4Q14 -14.91 12.82 -15.71Q11.65 -16.51 10 -16.51Q7.76 -16.51 6.47 -14.72Q5.19 -12.93 5.19 -9.74Q5.19 -6.58 6.47 -4.78Q7.76 -2.97 10.06 -2.97Z"/><rect x="29.43" y="5.58" width="16.12" height="35.88" fill="#2a45e6"/></svg>';
+
+// A card that flips on tap with no script (a checkbox in a label): the landing page and the community deck page.
+export const FLIP_CSS = `.fcard{position:relative;display:block;height:13.5rem;perspective:1000px;cursor:pointer}
+.fcard input{position:absolute;opacity:0;width:100%;height:100%;inset:0;margin:0;cursor:pointer;z-index:3}
+.fcard:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:6px;border-radius:1.4rem}
+.flip{position:absolute;inset:0;z-index:1;transition:transform .45s;transform-style:preserve-3d}.fcard input:checked~.flip{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-items:center;text-align:center;padding:1.4rem;border-radius:1.4rem;background:var(--card);border:2px solid var(--ink);font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.6rem;letter-spacing:-.02em}
+.face.b{transform:rotateY(180deg);font-family:Instrument,system-ui,sans-serif;font-weight:500;font-size:1.125rem;letter-spacing:0}
+.face small,.face em{position:absolute;font-family:Instrument,system-ui,sans-serif;font-weight:500;font-size:.8125rem;letter-spacing:0;color:var(--muted);font-style:normal}.face small{top:.85rem;left:1.1rem}.face em{bottom:.85rem;right:1.1rem}`;
 
 // "a dimpy labs product" and the legal links, at the bottom of the sheet on every page.
 export const FOOT_CSS = `.foot{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.3rem 1rem;padding:2.6rem 1rem .6rem;margin-top:auto;font-size:.8125rem;color:var(--muted)}
@@ -139,10 +151,25 @@ if(r&&r.status===503&&(r.headers.get('content-type')||'').includes('text/html'))
 if(typeof toast==='function')toast('log out did not finish. you are still signed in. try again.')}
 document.addEventListener('submit',onSubmit);`;
 
+// Sharing in one press, for pages with FRAME_JS (it uses toast). shareLink(url, text) opens the device's own share sheet, or
+// copies the link where there is none; closing the sheet is not an error. A browser that no longer counts the press
+// (iPhone, after waiting for the server) gets "your link is ready" with one button, which is a fresh press.
+// shareSet posts a share form (src/account.js act "share") for the link, then shares it. shareForm wires a set's length
+// dialog: the quiet button (el) opens it and says the length picked; what() gives [title, cards]. It returns the press.
+export const SHARE_JS = `const shareText=(title,n)=>title+': '+n+' flashcard'+(n===1?'':'s')+', free to study, no sign-up';
+async function shareLink(url,text,again){const ask=(b)=>{toast('your link is ready.',60000,b,()=>shareLink(url,text,true));document.querySelector('#toast button').focus()};
+if(navigator.share)try{await navigator.share({text,url});return}catch(e){if(e.name==='AbortError')return;if(e.name==='NotAllowedError'&&!again)return ask('send it')}
+try{await navigator.clipboard.writeText(url);toast('link copied')}catch(e){if(!again)return ask('copy it');prompt('copy this link',url)}}
+async function shareSet(f,title,n){if(shareSet.on)return;shareSet.on=true;const slow=setTimeout(()=>toast('making your link...',60000),600);let j=null;
+try{const r=await fetch('/study',{method:'POST',headers:{accept:'application/json'},body:new URLSearchParams(new FormData(f))});j=r.ok?await r.json():null}catch(e){}
+clearTimeout(slow);shareSet.on=false;document.getElementById('toast').hidden=true;if(j&&j.url)return shareLink(j.url,shareText(title,n));toast("couldn't make the link. try again.",6000)}
+function shareForm(dlg,el,what){const f=dlg.querySelector('form'),press=()=>shareSet(f,...what()),say=()=>{const d=f.querySelector('[name=days]:checked');el.textContent=d.value==='0'?'share link has no end date':'share link works for '+d.nextElementSibling.textContent};
+f.onchange=say;say();addEventListener('pageshow',say);el.onclick=()=>dlg.showModal();f.onsubmit=(e)=>{e.preventDefault();dlg.close();press()};return press}`;
+
 // For pages with a script: a toast (3 seconds unless told otherwise, with an optional action button, held open while
 // the pointer or focus is on it), and sheets that close on the backdrop or their X.
 export const FRAME_JS = `function toast(t,ms,act,fn){const e=document.getElementById('toast');if(!e)return;e.textContent=t;if(act){const b=document.createElement('button');b.type='button';b.textContent=act;b.onclick=()=>{e.hidden=true;fn()};e.append(' ',b)}e.hidden=false;const go=()=>{clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},ms||3000)};e.onmouseenter=e.onfocusin=()=>clearTimeout(toast.t);e.onmouseleave=e.onfocusout=go;go()}
-{const u=new URL(location.href),w=u.searchParams.get('why'),M={few:'a set needs at least 3 cards to publish.',words:'that title or subject has a word we do not allow.',name:'that name is not allowed. try another.',pic:'that picture did not work. try a smaller jpg or png.',gone:'that set was deleted, so the edit was not saved.',hidden:'this set was reported and is hidden until we look at it.',merged:'the sets from this device are in your account now.',saved:'saved to your sets.',full:'your account has 40 sets, so that deck was not added. delete a set, then save it again.'};if(w){u.searchParams.delete('why');history.replaceState(null,'',u.pathname+u.search);if(Object.hasOwn(M,w))setTimeout(()=>toast(M[w]),300)}}
+{const u=new URL(location.href),w=u.searchParams.get('why'),M={few:'a set needs at least 3 cards to publish.',words:'that title or subject has a word we do not allow.',name:'that name is not allowed. try another.',pic:'that picture did not work. try a smaller jpg or png.',gone:'that set was deleted, so the edit was not saved.',hidden:'this set was reported and is hidden until we look at it.',merged:'the sets from this device are in your account now.',saved:'saved to your sets.',full:'your account has 40 sets, the most it holds. delete one to make room.'};if(w){u.searchParams.delete('why');history.replaceState(null,'',u.pathname+u.search);if(Object.hasOwn(M,w))setTimeout(()=>toast(M[w]),300)}}
 document.querySelectorAll('dialog.dlg').forEach((d)=>{d.addEventListener('click',(e)=>{if(e.target===d)d.close()})});document.querySelectorAll('[data-close]').forEach((b)=>{b.onclick=()=>b.closest('dialog').close()});
 ${HOLD_JS}
 ${LOGOUT_JS}`;

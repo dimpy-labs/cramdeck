@@ -51,3 +51,19 @@ test('the set page has back-in labels, a next step after a round and the exam pl
   for (const id of ['againIn', 'gotIn', 'nextMode', 'planPanel', 'catch', 'days', 'finalChip']) assert.match(h, new RegExp(`id="${id}"`));
   assert.match(h, /back in '\+v\+' days/);
 });
+
+test('a count of one takes the singular word', async () => {
+  const set = { id: 'a'.repeat(24), title: 'Bio', n: 1, due: 1, url: 'https://x/cards/t', cards: [] };
+  const home = studyHomeHtml({ today: '2026-11-24', sets: [set], streak: { n: 0, week: [] } }, 'u', 'n');
+  assert.match(home, /card to study today, about 1 minute(?!s)/);
+  assert.match(home, /<span>card known across your sets<\/span>/);
+  assert.match(studyHomeHtml({ today: '2026-11-24', sets: [{ ...set, n: 9, due: 9 }], streak: { n: 0, week: [] } }, 'u', 'n'), /about 3 minutes/);
+  const h = cardsHtml({ title: 't', origin: 'https://x', cards: [{ front: 'a', back: 'b' }] }, 'n');
+  assert.match(h, /content="1 flashcard, free/);
+  // These two are written by the page's own script.
+  assert.match(h, /cards\.length\+' question'\+\(cards\.length===1\?'':'s'\)/);
+  assert.equal(h.split("left+' pair'+(left===1?'':'s')").length, 3);
+  const { crewHtml } = await import('../src/crewshtml.js');
+  const crew = { id: 'abc123', name: 'orgo', code: 'xyz', owner: 'u1' };
+  assert.match(crewHtml({ crew, members: [{ uid: 'u1', name: 'Rae' }], decks: [{ id: 'd1', title: 'Bio', n: 1, by: 'Rae', owner: 'u1' }] }, { me: 'u1', link: 'https://x/j' }), /<small>1 card · added by Rae</);
+});

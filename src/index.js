@@ -3,7 +3,7 @@
 // Dimpy calls in through the CramdeckInternal RPC entrypoint (src/worker.js, fromDimpy here); Cramdeck calls Dimpy (src/dimpy.js).
 import { cleanEnv, readPageToken } from './crypto.js';
 import { AVATARS } from './avatars.js';
-import { readPageLink, readShareLink, readShortLink, pageLink, cardsHtml, pageHeaders } from './cards.js';
+import { readPageLink, readShareLink, readShortLink, countShare, shareCounts, isBot, pageLink, cardsHtml, pageHeaders } from './cards.js';
 import { studyHomeHtml, meHtml, editorHtml } from './studyhome.js';
 import { landingHtml, dimpyOnboardingHtml, notFoundHtml } from './landing.js';
 import { googleOn, googleStart, googleCallback, clearGs, GS_COOKIE } from './cramgoogle.js';
@@ -15,9 +15,10 @@ import { mcpRoute, MCP_COOKIE, dropReturn } from './mcp.js';
 import { search, subjects, listed, getDeck, countSave, report, tellReport, cleanName, HIDE_AT } from './library.js';
 import { myCrews, isMember, getCrew, crewByCode, crewPage, makeCrew, joinCrew, addDeck, getDeck as crewDeck, removeDeck, setExam, leave, removeMember, endCrew } from './crews.js';
 import { crewsHtml, crewHtml, crewJoinHtml, crewNewHtml } from './crewshtml.js';
-import { communityHtml, deckHtml, COMMUNITY_HEADERS, INDEXED_HEADERS } from './community.js';
+import { communityHtml, deckHtml, deckHeaders, COMMUNITY_HEADERS, INDEXED_HEADERS } from './community.js';
 import { connectHtml } from './connect.js';
 import { ICON_180, ICON_512 } from './cramicon.js';
+import { PREVIEW } from './previewpic.js';
 import { legalHtml, addressHtml, addressToken, addressOk } from './legal.js';
 import { dimpy } from './dimpy.js';
 
@@ -141,12 +142,12 @@ async function who(env, u) {
 const live = async (env, u) => { const [uid, key] = await who(env, u); return uid && await op(env, uid, { op: 'me', key }) ? [uid, key] : []; };
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     env = cleanEnv(env);
     const url = new URL(req.url);
     // The kill switch: nothing comes in.
     if (env.PAUSED === '1') return new Response('paused', { status: 503 });
-    const r = (await route(req, env, url)) || new Response('Not found', { status: 404 });
+    const r = (await route(req, env, url, ctx)) || new Response('Not found', { status: 404 });
     // Every answer: https only from now on, and no guessing at a file's type.
     const out = new Response(r.body, r);
     out.headers.set('strict-transport-security', 'max-age=31536000');
@@ -155,10 +156,13 @@ export default {
   },
 };
 
-async function route(req, env, url) {
+async function route(req, env, url, ctx) {
   const origin = env.PUBLIC_URL.replace(/\/$/, '');
   const get = req.method === 'GET';
   const gone = goneFor(req);
+  // A study link that ended. With Clerk on, someone not signed in here gets a button to sign in.
+  const expired = () => gone('Link expired', clerkOn(env) ? 'Sign in again to open your sets.' : 'Text Dimpy "study" for a new link.', 404,
+    clerkOn(env) && !cookieOf(req, OWN) ? { go: { href: '/signin/clerk', label: 'sign in' }, alt: { href: '/', label: 'back to cramdeck' } } : null);
   // Out: by way of the Clerk page when Clerk is on, which ends its session and goes on to the front page.
   const leaveTo = (cookie, mark) => {
     const r = clearSite(go(clerkOn(env) ? '/signin/clerk' : '/', cookie));
@@ -193,10 +197,12 @@ async function route(req, env, url) {
   // How to add Cramdeck to Claude or ChatGPT (src/connect.js).
   if (get && url.pathname === '/connect') return new Response(connectHtml({ origin, signed: Boolean(cookieOf(req, OWN)), me: await profOf(cookieOf(req, OWN)) }), { headers: INDEXED_HEADERS });
   // Up to three of the most saved community decks for the front page strip (none if the library is empty or down).
-  const topDecks = async (env) => { try { return env.INDEX ? (await search(env.INDEX, '')).slice(0, 3) : []; } catch { return []; } };
+  // The deck TRY_DECK names, if it is set and that deck is up ("try a deck first").
+  const tryDeck = async (env) => { try { return (await getDeck(env.INDEX, env.TRY_DECK || ''))?.id; } catch { return undefined; } };
+  const topDecks = async (env) => { try { return env.INDEX ? (await search(env.INDEX, '', { official: env.OFFICIAL_UIDS })).slice(0, 3) : []; } catch { return []; } };
   // Signed in on this browser: straight to their sets.
   if (get && url.pathname === '/' && cookieOf(req, OWN)) return go('/study');
-  if (get && url.pathname === '/') return new Response(landingHtml({ ...env, GOOGLE_ON: googleOn(env), CLERK_ON: clerkOn(env) }, await topDecks(env)), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'" } });
+  if (get && url.pathname === '/') return new Response(landingHtml({ ...env, GOOGLE_ON: googleOn(env), CLERK_ON: clerkOn(env), TRY_DECK: await tryDeck(env) },await topDecks(env)), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'" } });
   if (url.pathname === '/address' && (get || req.method === 'POST')) {
     const headers = { ...COMMUNITY_HEADERS, 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow, noarchive, nosnippet' }, signed = Boolean(cookieOf(req, OWN));
     if (req.method === 'POST') {
@@ -224,6 +230,7 @@ async function route(req, env, url) {
   }
   const icon = get && url.pathname.match(/^\/img\/study-icon(-512)?\.png$/);
   if (icon) return new Response(Uint8Array.from(atob(icon[1] ? ICON_512 : ICON_180), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' } });
+  if (get && url.pathname === '/img/preview.png') return new Response(Uint8Array.from(atob(PREVIEW), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' } });
   const face = get && url.pathname.match(/^\/img\/pfp\/([1-9]\d?)\.jpg$/);
   if (face && AVATARS[face[1] - 1]) return new Response(Uint8Array.from(atob(AVATARS[face[1] - 1]), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800' } });
   if (get && url.pathname === '/sw.js') return new Response(SW, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' } });
@@ -263,6 +270,8 @@ async function route(req, env, url) {
     const [uid, key] = b ? await who(env, b.u || cookieOf(req, OWN)) : [];
     if (!uid) return new Response('Not allowed', { status: 403 });
     const r = await op(env, uid, { op: 'merge', key, src: b.src, title: b.title, cards: b.cards, prog: b.prog, exam: b.exam });
+    // A new copy saved from a short share link (from: its code) adds one to that link, unless it is their own set.
+    if (r?.added && /^[a-z0-9]{10}$/.test(b.from)) ctx?.waitUntil((async () => { try { const s = await readShortLink(env.INDEX, b.from); if (s && s.id === b.src && s.uid !== uid) await countShare(env.INDEX, b.from, 'save'); } catch { console.error('share count failed'); } })());
     return r ? Response.json(r, { headers: { 'cache-control': 'no-store' } }) : new Response('Not allowed', { status: 403 });
   }
   // A set or a share link, short (/set/, /s/) or long (/cards/).
@@ -296,7 +305,8 @@ async function route(req, env, url) {
     // link is never added to the viewer's account by itself (PR2-M2): signed in, and not the owner, the page shows
     // "save to my sets". Signed out, the same button keeps the deck here until they sign in (keep).
     const viewer = own ? t.uid : (await who(env, cookieOf(req, OWN)))[0] || '';
-    return new Response(cardsHtml({ ...d, teach: env.TEACH_BACK === 'on', who: viewer, sid: t.id, ...(own ? { short: `/set/${t.id.slice(0, 8)}`, api: new URL(await pageLink(env, t.uid, 'cards', t.id)).pathname, own: { u: o, id: t.id, back: `/set/${t.id.slice(0, 8)}`, pub }, me: await profOf(o) } : { save: Boolean(viewer) && viewer !== t.uid, keep: !viewer }) }, n), { headers: { ...pageHeaders(n), ...(own ? { 'set-cookie': ownCookie(o) } : {}) } });
+    if (share && kind === 's' && viewer !== t.uid && !isBot(req.headers.get('user-agent'))) ctx?.waitUntil(countShare(env.INDEX, token, 'open'));
+    return new Response(cardsHtml({ ...d, teach: env.TEACH_BACK === 'on', who: viewer, sid: t.id, ...(own ? { short: `/set/${t.id.slice(0, 8)}`, api: new URL(await pageLink(env, t.uid, 'cards', t.id)).pathname, own: { u: o, id: t.id, back: `/set/${t.id.slice(0, 8)}`, pub }, me: await profOf(o) } : { origin, save: Boolean(viewer) && viewer !== t.uid, keep: !viewer }) }, n), { headers: { ...pageHeaders(n), ...(own ? { 'set-cookie': ownCookie(o) } : {}) } });
   }
   // "log in with dimpy": the number they text Dimpy from goes to Dimpy, which texts a member their study link.
   // Everyone sees the same reply, so the page doesn't tell who has Dimpy. The number is never kept here.
@@ -320,7 +330,7 @@ async function route(req, env, url) {
     const n = nonce(), mark = cookieOf(req, CLERK_END) || '';
     const del = /^del\.([0-9a-f]{32})$/.exec(mark);
     const end = del ? { del: del[1] } : mark === 'out' ? { out: 1 } : null;
-    return new Response(clerkSignInHtml(env, n, end), { headers: { ...clerkHeaders(env, n), ...(mark ? { 'set-cookie': clerkEnd('') } : {}) } });
+    return new Response(clerkSignInHtml(env, n, end, /^[0-9a-f]{12}$/.test(cookieOf(req, KEEP) || '')), { headers: { ...clerkHeaders(env, n), ...(mark ? { 'set-cookie': clerkEnd('') } : {}) } });
   }
   if (req.method === 'POST' && url.pathname === '/signin/clerk/whose') {
     if (!clerkOn(env)) return new Response('Not found', { status: 404 });
@@ -360,13 +370,13 @@ async function route(req, env, url) {
       if (!get) return new Response('Not allowed', { status: 405 });
       const [q, sub, sort] = [url.searchParams.get('q') || '', url.searchParams.get('s') || '', url.searchParams.get('sort') === 'new' ? 'new' : 'saved'];
       const limit = Math.min(Math.max(Number(url.searchParams.get('n')) || 30, 30), 300);
-      const rows = await search(env.INDEX, q, { s: sub, sort, limit });
+      const rows = await search(env.INDEX, q, { s: sub, sort, limit, official: env.OFFICIAL_UIDS });
       return new Response(communityHtml({ rows: rows.slice(0, limit), more: rows.length > limit, limit, q, s: sub.toLowerCase(), sort, subjects: await subjects(env.INDEX), signed: Boolean(signed), me, reported: url.searchParams.has('reported'), origin }), { headers: INDEXED_HEADERS });
     }
-    const deck = await getDeck(env.INDEX, comm[2]);
+    const deck = await getDeck(env.INDEX, comm[2], env.OFFICIAL_UIDS);
     if (!deck) return gone('Not here', 'This deck was taken down, or it was never one.');
-    if (get && comm[1] && !comm[3]) { const n = nonce(), wid = signed ? (await who(env, signed))[0] || '' : ''; return new Response(cardsHtml({ title: deck.title, cards: deck.cards, who: wid, guest: !wid, keep: !wid, nav: { signed: Boolean(signed), me, back: { href: `/community/${deck.id}`, label: 'community deck' } } }, n), { headers: pageHeaders(n) }); }
-    if (get && !comm[1] && !comm[3]) return new Response(deckHtml(deck, { signed: Boolean(signed), me, origin }), { headers: INDEXED_HEADERS });
+    if (get && comm[1] && !comm[3]) { const n = nonce(), wid = signed ? (await who(env, signed))[0] || '' : ''; return new Response(cardsHtml({ title: deck.title, cards: deck.cards, origin, who: wid, guest: !wid, keep: !wid, nav: { signed: Boolean(signed), me, back: { href: `/community/${deck.id}`, label: 'community deck' } } }, n), { headers: pageHeaders(n) }); }
+    if (get && !comm[1] && !comm[3]) { const html = deckHtml(deck, { signed: Boolean(signed), me, origin }); return new Response(html, { headers: deckHeaders(html) }); }
     if (req.method === 'POST' && !comm[1] && comm[3]) {
       if (!sameSite(req, env)) return new Response('Not allowed', { status: 403 });
       const [uid, key] = signed ? await live(env, signed) : [];
@@ -396,9 +406,9 @@ async function route(req, env, url) {
       const crew = await crewByCode(db, cm[2].toUpperCase());
       if (!crew) return gone('No crew here', 'This invite link has ended, or it was never one.');
       const members = (await db.prepare('SELECT count(*) AS n FROM crew_members WHERE crew = ?').bind(crew.id).first()).n;
-      if (!uid) return new Response(crewJoinHtml(crew, { members }), { headers: { ...COMMUNITY_HEADERS, 'set-cookie': joinCookie(crew.code) } });
+      if (!uid) return new Response(crewJoinHtml(crew, { members, origin }), { headers: { ...COMMUNITY_HEADERS, 'set-cookie': joinCookie(crew.code) } });
       if (await isMember(db, crew.id, uid)) return go(`/crews/${crew.id}`);
-      return new Response(crewJoinHtml(crew, { signed: true, members, prof: (await meOf()).profile }), { headers: COMMUNITY_HEADERS });
+      return new Response(crewJoinHtml(crew, { signed: true, members, origin, prof: (await meOf()).profile }), { headers: COMMUNITY_HEADERS });
     }
     if (!uid) return go('/dimpyonboarding');
     if (cm[1]) return new Response(crewNewHtml({ why: url.searchParams.get('why') || '', prof: (await meOf()).profile }), { headers: COMMUNITY_HEADERS });
@@ -473,7 +483,7 @@ async function route(req, env, url) {
     const f = new URLSearchParams(t0);
     const u = f.get('u') || '';
     const [uid] = await live(env, u);
-    if (!uid) return gone('Link expired', clerkOn(env) ? 'Sign in again to open your sets.' : 'Text Dimpy "study" for a new link.');
+    if (!uid) return expired();
     const t = f.get('to') || '';
     const ok = /^\/(study|me|study\/new|study\/edit\/[0-9a-f]{24}|cards\/[\w.-]{1,160}|set\/[0-9a-f]{8})(\?[\w=&.%-]{0,200})?$/.test(t) && !/[?&][uo]=/.test(t);
     return go(ok ? t : '/study', ownCookie(u));
@@ -483,7 +493,7 @@ async function route(req, env, url) {
   // sets page brings along any set kept here.
   const mine = get && url.pathname.match(/^\/new(?:\/([0-9a-f]{12}))?$/);
   if (mine) {
-    if ((await who(env, cookieOf(req, OWN)))[0]) return go(mine[1] || url.searchParams.has('edit') ? '/study' : `/study/new${['paste', 'upload'].filter((k) => url.searchParams.has(k)).map((k) => `?${k}=1`)[0] || ''}`);
+    if ((await who(env, cookieOf(req, OWN)))[0]) return go(mine[1] || url.searchParams.has('edit') ? '/study' : `/study/new${['paste', 'upload'].filter((k) => url.searchParams.has(k)).map((k) => `?${k}=${url.searchParams.get(k) === 'quizlet' ? 'quizlet' : 1}`)[0] || ''}`);
     const n = nonce();
     if (mine[1]) return new Response(cardsHtml({ title: 'your set', cards: [], device: mine[1], nav: { signed: false, back: { href: '/new', label: 'your sets' } } }, n), { headers: pageHeaders(n, true) });
     const { 'x-robots-tag': _, ...headers } = editorHeaders(n);
@@ -499,7 +509,7 @@ async function route(req, env, url) {
       const f = new URLSearchParams((await req.text()).slice(0, 120000));
       const u = f.get('u');
       const [uid, key] = await who(env, u);
-      if (!uid) return gone('Link expired', clerkOn(env) ? 'Sign in again to open your sets.' : 'Text Dimpy "study" for a new link.');
+      if (!uid) return expired();
       if (f.get('act') === 'delete_account') {
         if (f.get('sure') !== 'yes') return go('/study');
         const r = await op(env, uid, { op: 'act', key, act: 'delete_account' });
@@ -508,16 +518,21 @@ async function route(req, env, url) {
       }
       const del = f.get('del') && f.get('act') === 'cards_edit';
       const r = await op(env, uid, { op: 'act', key, act: del ? 'delete' : f.get('act'), v: del ? `cards:${f.get('v')}` : f.get('v'), title: f.get('title'), text: f.get('text'), cards: f.get('cards'), days: f.get('days'), subject: f.get('subject'), name: f.get('name'), pic: f.get('pic') });
+      // The one-press share (src/frame.js SHARE_JS) asks for the link as JSON; the form alone goes on to /me.
+      if (f.get('act') === 'share' && req.headers.get('accept') === 'application/json') return Response.json({ url: r?.url || null }, { status: r?.url ? 200 : 404, headers: { 'cache-control': 'no-store' } });
       const back = f.get('back'), why = r?.ok === false && /^[a-z]{1,12}$/.test(r.why || '') ? r.why : '';
       const to = /^\/(cards\/[\w.-]{1,160}|set\/[0-9a-f]{8}|me)$/.test(back || '') ? back : '/study';
       return go(why ? `${to}${to.includes('?') ? '&' : '?'}why=${why}` : to);
     }
     // From a link (?u=), or the sign-in cookie on this browser. An expired cookie is cleared and they land on the front page.
+    // With Clerk on, /study itself (the installed app's start page) goes to sign-in instead when nobody is signed in. The
+    // cookie is cleared on the way, so the sign-in page cannot send them straight back.
     const u = url.searchParams.get('u') || cookieOf(req, OWN);
     const [uid, key] = await who(env, u);
     const d = uid && await op(env, uid, { op: 'study', key });
+    if (!d && !url.searchParams.get('u') && clerkOn(env)) return go('/signin/clerk', u ? dropOwn : undefined);
     if (!d && !url.searchParams.get('u') && u) return go('/', dropOwn);
-    if (!d) return gone('Link expired', clerkOn(env) ? 'Sign in again to open your sets.' : 'Text Dimpy "study" for a new link.');
+    if (!d) return expired();
     // A link with the token in it (the one Dimpy texts, an old bookmark or home screen icon): the confirm, then the
     // cookie and the clean address. A crew invite waits in its own cookie for the sets page after.
     if (url.searchParams.get('u')) { url.searchParams.delete('u'); return viaLink(u, uid, key, url.pathname + url.search); }
@@ -531,7 +546,7 @@ async function route(req, env, url) {
     // Kept like a deck studied before signing in (same src), so one they also studied here stays one set.
     const kc = url.pathname === '/study' && cookieOf(req, KEEP);
     if (kc) {
-      const deck = /^[0-9a-f]{12}$/.test(kc) && env.INDEX ? await getDeck(env.INDEX, kc) : null;
+      const deck = /^[0-9a-f]{12}$/.test(kc) && env.INDEX ? await getDeck(env.INDEX, kc, env.OFFICIAL_UIDS) : null;
       const r = deck && await op(env, uid, { op: 'merge', key, src: deck.id, title: deck.title, cards: deck.cards, prog: {} });
       if (r?.ok && uid !== deck.owner) await countSave(env.INDEX, deck.id, uid);
       return go(r?.ok ? '/study?why=saved' : r?.why === 'full' ? '/study?why=full' : '/study', keepCookie(''));
@@ -539,7 +554,10 @@ async function route(req, env, url) {
     const n = nonce();
     const set = sp[1] ? (d.sets || []).find((x) => x.id === sp[1]) : null;
     if (sp[1] && !set) return go('/study');
+    // A full account is told before typing a set, not after: saving a 41st is refused (src/account.js).
+    if (url.pathname === '/study/new' && (d.sets || []).length >= 40) return go('/study?why=full');
     const back = url.searchParams.get('back');
+    if (url.pathname === '/me' && d.shares?.length) { const c = await shareCounts(env.INDEX, uid); d.shares = d.shares.map((s) => ({ ...s, ...c[s.sh] })); }
     const html = url.pathname === '/me' ? meHtml(d, u, n) : url.pathname === '/study' ? studyHomeHtml(d, u, n) : editorHtml(d, u, n, set, /^\/(cards\/[\w.-]{1,160}|set\/[0-9a-f]{8})$/.test(back || '') ? back : '');
     return new Response(html, { headers: { ...editorHeaders(n, /^\/study\/(new|edit)/.test(url.pathname)), 'set-cookie': ownCookie(u) } });
   }

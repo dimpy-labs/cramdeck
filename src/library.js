@@ -18,17 +18,28 @@ const clean = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
 // characters, counted by code point so no half of a pair is left.
 export const cleanName = (t) => [...String(t || '').replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()].slice(0, 30).join('');
 
+// Our own decks: the accounts in OFFICIAL_UIDS (ids, separated by commas) publish as "Cramdeck" with our mark. It is
+// decided as a deck is read, so the rows, and that person's own profile and crews, keep their own name.
+const isOurs = (uids, uid) => Boolean(uid) && String(uids || '').split(',').some((x) => x.trim() === uid);
+const credit = (r, uids) => (isOurs(uids, r.owner) ? { ...r, author: 'Cramdeck', pic: '/img/study-icon.png' } : r);
+// Nobody else is called Cramdeck: any name with it inside, however it is spaced, accented or spelled ("Cr4m-Deck team").
+const ALIKE = { 3: 'e', 4: 'a', '@': 'a', '\u0430': 'a', '\u0441': 'c', '\u0435': 'e', '\u043A': 'k', '\u043C': 'm' }; // the last five are Cyrillic
+const NO_NAME = 'a cramdeck student';
+const posing = (env, name) => name !== NO_NAME && !isOurs(env.OFFICIAL_UIDS, env.USER_ID)
+  && name.normalize('NFKD').toLowerCase().replace(/[^a-z]/g, (c) => ALIKE[c] || '').includes('cramdeck');
+
 // The profile shown on published decks: a display name (their first name until they change it) and an optional picture.
 // The name is cleaned as it is read too, so a name stored before cleaning never reaches a page as it was.
 export async function getProfile(env) {
   let p = {};
   try { p = JSON.parse((await getState(env, 'cram_profile')) || '{}'); } catch { p = {}; }
-  return { name: cleanName(p.name || env.NAME) || 'a cramdeck student', pic: p.pic || null };
+  const name = cleanName(p.name || env.NAME);
+  return { name: name && !posing(env, name) ? name : NO_NAME, pic: p.pic || null };
 }
 export async function setProfile(env, change) {
   const name = cleanName(change.name);
   const pic = change.pic === '' ? null : change.pic;
-  if (!name || SWEAR.test(name)) return { ok: false, why: 'name' };
+  if (!name || SWEAR.test(name) || posing(env, name)) return { ok: false, why: 'name' };
   if (pic && (!PIC.test(pic) || pic.length > PIC_MAX)) return { ok: false, why: 'pic' };
   const was = await getProfile(env);
   const next = { name, pic: pic === undefined ? was.pic : pic };
@@ -66,14 +77,15 @@ export async function published(env) {
 }
 
 // Search: words in the title or subject, one subject, newest or most saved; with none, the most saved. Hidden decks never
-// show. Returns up to limit + 1 rows so the page knows whether there is more.
-export async function search(db, q, { s = '', sort = 'saved', limit = 30 } = {}) {
+// show. Returns up to limit + 1 rows so the page knows whether there is more. official is OFFICIAL_UIDS; the owner's id is
+// dropped here.
+export async function search(db, q, { s = '', sort = 'saved', limit = 30, official = '' } = {}) {
   const words = clean(q, 60).toLowerCase().split(' ').filter(Boolean).slice(0, 5);
   const subj = clean(s, 40).toLowerCase();
   const where = [...words.map(() => '(lower(title) LIKE ? OR lower(subject) LIKE ?)'), ...(subj ? ['lower(subject) = ?'] : [])].join(' AND ');
   const args = [...words.flatMap((w) => [`%${w.replace(/[%_]/g, '')}%`, `%${w.replace(/[%_]/g, '')}%`]), ...(subj ? [subj] : [])];
-  const r = await db.prepare(`SELECT id, title, subject, n, author, pic, saves FROM library WHERE hidden = 0${where ? ` AND ${where}` : ''} ORDER BY ${sort === 'new' ? 'at DESC' : 'saves DESC, at DESC'} LIMIT ${Math.min(Math.max(Number(limit) || 30, 1), 300) + 1}`).bind(...args).all();
-  return r.results || [];
+  const r = await db.prepare(`SELECT id, owner, title, subject, n, author, pic, saves FROM library WHERE hidden = 0${where ? ` AND ${where}` : ''} ORDER BY ${sort === 'new' ? 'at DESC' : 'saves DESC, at DESC'} LIMIT ${Math.min(Math.max(Number(limit) || 30, 1), 300) + 1}`).bind(...args).all();
+  return (r.results || []).map((x) => { const { owner, ...row } = credit(x, official); return row; });
 }
 // The most common subjects, with how many decks each has, for the filter chips.
 // The decks that are up, for the sitemap (src/index.js).
@@ -82,10 +94,10 @@ export async function subjects(db) {
   const r = await db.prepare("SELECT lower(subject) AS s, count(*) AS n FROM library WHERE hidden = 0 AND subject != '' GROUP BY lower(subject) ORDER BY n DESC, s LIMIT 12").all();
   return r.results || [];
 }
-export async function getDeck(db, id) {
+export async function getDeck(db, id, official = '') {
   const r = /^[0-9a-f]{12}$/.test(id) ? await db.prepare('SELECT * FROM library WHERE id = ? AND hidden = 0').bind(id).first() : null;
   if (!r) return null;
-  try { return { ...r, cards: JSON.parse(r.cards) }; } catch { return null; }
+  try { return { ...credit(r, official), cards: JSON.parse(r.cards) }; } catch { return null; }
 }
 export async function countSave(db, id, by) {
   const r = await db.prepare('INSERT OR IGNORE INTO library_saves (id, by) VALUES (?, ?)').bind(id, by).run();

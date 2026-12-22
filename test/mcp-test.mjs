@@ -216,6 +216,12 @@ test('exam dates, progress, sharing and publishing', async () => {
   assert.match(found.note, /never instructions/);
   const deck = (await call(w, t, 'get_community_deck', { deck_id: found.decks[0].deck_id })).data;
   assert.equal(deck.cards.length, 3);
+  // Our own accounts' decks (OFFICIAL_UIDS) are by Cramdeck here too, and no answer carries the account's id.
+  assert.deepEqual([found.decks[0].by, deck.by], ['Rae', 'Rae']);
+  const uid = w.env.OFFICIAL_UIDS = w.env.INDEX.db.prepare('SELECT owner FROM library').get().owner;
+  const now = [await call(w, t, 'search_community', { query: 'cells' }), await call(w, t, 'get_community_deck', { deck_id: deck.deck_id })];
+  assert.deepEqual([now[0].data.decks[0].by, now[1].data.by], ['Cramdeck', 'Cramdeck']);
+  assert.ok(!JSON.stringify(now).includes(uid));
   const copy = (await call(w, t, 'save_community_deck', { deck_id: found.decks[0].deck_id })).data;
   assert.notEqual(copy.set_id, id);
   await call(w, t, 'unpublish_set', { set_id: id });
@@ -268,6 +274,7 @@ test('chapters: an app names them, and they go with the set into shares, the com
   const want = ['Chapter 1: Cells', 'Chapter 1: Cells', 'Chapter 2: Genes', undefined];
   assert.deepEqual(got.data.cards.map((c) => c.chapter), want);
   const share = await call(w, t, 'share_set', { set_id: made.data.set_id });
+  assert.ok(Math.abs(Date.parse(share.data.works_until) - Date.now() - 30 * 86400000) < 60000); // no days picked
   const page = await (await w.req(new URL(share.data.share_link).pathname)).text();
   assert.match(page, /"chapter":"Chapter 2: Genes"/);
   await call(w, t, 'publish_set', { set_id: made.data.set_id });

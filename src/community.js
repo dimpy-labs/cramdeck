@@ -2,8 +2,9 @@
 // copy, or report it. No script on either page. The community and its decks are listed by search engines (Ethan,
 // 2026-12-15: "make sure cramdeck is fully being indexed by google").
 // page() is the shared shell for the community, crews and legal pages (the frame in src/frame.js).
-import { PAGE_CSS, CRAM_CSS, MASCOT_CSS, MASCOT } from './cards.js';
-import { esc, pfp, PFP_CSS, FOOT_CSS, foot, FRAME_CSS, band, tabs } from './frame.js';
+import { PAGE_CSS, CRAM_CSS, MASCOT_CSS, MASCOT, deckLine } from './cards.js';
+import { esc, pfp, PFP_CSS, FOOT_CSS, foot, FRAME_CSS, FLIP_CSS, band, tabs, ogPic } from './frame.js';
+import { cardHtml, plainMath } from './math.js';
 
 export const COMMUNITY_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" };
@@ -11,13 +12,20 @@ export const COMMUNITY_HEADERS = { 'content-type': 'text/html; charset=utf-8', '
 // Pages search engines may list: the community and its decks, /connect, /privacy and /terms.
 export const INDEXED_HEADERS = Object.fromEntries(Object.entries(COMMUNITY_HEADERS).filter(([k]) => k !== 'x-robots-tag'));
 
+// A page with a formula drawn on it (cardHtml) also gets KaTeX's stylesheet, and a CSP that allows it. Text from a card
+// is escaped, so it can never look like either tag.
+const KATEX = '<link rel="stylesheet" href="/katex/katex.min.css">';
+const withKatex = (html) => html.includes('<span class="katex') ? html.replace('<style>', `${KATEX}<style>.katex{font-size:1.05em}.katex-display{margin:.3em 0}.list li b .katex,.list li b .katex span{color:inherit}.list li>:has(.katex){min-width:0;overflow:auto hidden;padding:.1rem 0}`) : html;
+export const deckHeaders = (html) => html.includes(KATEX) ? { ...INDEXED_HEADERS, 'content-security-policy': INDEXED_HEADERS['content-security-policy'].replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") } : INDEXED_HEADERS;
+
 export { pfp, PFP_CSS, MASCOT };
 
 // h1 and sub are raw HTML (escape them), back is { href, label }, w is the width class, tabbed false leaves the phone
 // tab bar out (legal pages). The band's "you" chip says "you": these pages do not know the name.
-export const page = ({ title, signed = false, me = null, active = '', back = null, h1 = '', sub = '', body = '', w = 'w-app', css = '', tabbed = signed, index = '', desc = '' }) => `<!doctype html>
+// og is { url, title, desc } for a link preview unlike the page's own title and desc; url also gives a noindex page one.
+export const page = ({ title, signed = false, me = null, active = '', back = null, h1 = '', sub = '', body = '', w = 'w-app', css = '', tabbed = signed, index = '', desc = '', og = {} }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>${esc(title)}</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)">${index ? `<link rel="canonical" href="${esc(index)}"><meta property="og:title" content="${esc(title)}"><meta property="og:site_name" content="Cramdeck"><meta property="og:url" content="${esc(index)}">` : '<meta name="robots" content="noindex">'}${desc ? `<meta name="description" content="${esc(desc)}"><meta property="og:description" content="${esc(desc)}">` : ''}<link rel="icon" type="image/png" href="/img/study-icon.png">
+<title>${esc(title)}</title><meta name="theme-color" content="#FFDCA8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#F0B872" media="(prefers-color-scheme: dark)">${index ? `<link rel="canonical" href="${esc(index)}">` : '<meta name="robots" content="noindex">'}${desc ? `<meta name="description" content="${esc(desc)}">` : ''}${og.url || index ? `<meta property="og:title" content="${esc(og.title || title)}"><meta property="og:description" content="${esc(og.desc || desc)}"><meta property="og:site_name" content="Cramdeck"><meta property="og:url" content="${esc(og.url || index)}">${ogPic(new URL(og.url || index).origin)}` : ''}<link rel="icon" type="image/png" href="/img/study-icon.png">
 <style>${PAGE_CSS}${CRAM_CSS}${MASCOT_CSS}${FRAME_CSS}${FOOT_CSS}${PFP_CSS}${CSS}${css}</style></head><body class="frame ${w}${tabbed ? ' has-tabs' : ''}">
 ${band({ signed, active, me, back, h1, sub })}
 <main id="main" class="sheet"><div class="in">${body}</div>${foot()}</main>${tabbed ? tabs(active) : ''}
@@ -74,7 +82,7 @@ export function communityHtml({ rows = [], q = '', s = '', sort = 'saved', subje
   const empty = q || s
     ? `<p class="empty">nothing matches "${esc([q, s].filter(Boolean).join(' · '))}" yet. publish one of yours from your set page, or <a href="${link({})}">see everything</a>.</p>`
     : `<div class="empty-s">${MASCOT}<h3>no decks published yet</h3><p>publish one of yours from your set page and it shows up here.</p><a class="btn dark" href="${signed ? '/study' : '/dimpyonboarding'}">${signed ? 'go to my sets' : 'sign in'}</a></div>`;
-  return page({ title: 'cramdeck community', index: origin && `${origin}/community`, desc: 'Free flashcard decks made by students. Search a class or topic, study any deck, or save a copy.', signed, me, active: 'community', h1: 'community', sub: 'decks other students published. study any, or save a copy.', body: `
+  return page({ title: 'cramdeck community', index: origin && `${origin}/community`, desc: 'Free flashcard decks for college classes. Search a class or topic, study any deck, or save a copy.', signed, me, active: 'community', h1: 'community', sub: 'free decks from students and cramdeck. study any, or save a copy.', body: `
 <form class="find" method="get" action="/community" role="search"><div class="frow"><input type="search" name="q" value="${esc(q)}" placeholder="search a class, a topic, a term" aria-label="search decks" maxlength="60"><button>search</button></div>
 <details class="filt"><summary class="chip">filters${(s ? 1 : 0) + (sort === 'new' ? 1 : 0) ? ` <small>${(s ? 1 : 0) + (sort === 'new' ? 1 : 0)}</small>` : ''}</summary><div class="fpanel">
 <label class="fl" for="fs">class or subject</label><select id="fs" name="s"><option value="">all of them</option>${subs.map((x) => `<option value="${esc(x.s)}"${x.s === s ? ' selected' : ''}>${esc(x.s)}${x.n ? ` (${x.n})` : ''}</option>`).join('')}</select>
@@ -85,14 +93,25 @@ ${reported ? '<p class="note">thanks. we got your report and will look at that d
 ${rows.length ? `<div class="decks">${rows.map(card).join('\n')}</div>${more ? `<p class="more"><a class="btn light" href="${esc(link({ ...cur, n: limit + 30 }))}">load more</a></p>` : ''}` : empty}` });
 }
 
+// The deck's first card, on top of its page. The checkbox lets touches through so long text can scroll inside the card, and
+// the side facing away is hidden so the keyboard skips it.
+const DECK_CSS = `${FLIP_CSS}
+.fcard{margin:.9rem 0 0}.fcard input{pointer-events:none}.face{grid-template:minmax(0,1fr)/minmax(0,1fr);padding:2.5rem 1.2rem;transition:visibility .45s}
+.ft{max-height:100%;max-width:100%;overflow-y:auto;overflow-wrap:anywhere;white-space:pre-line;line-height:1.25;scrollbar-width:thin}.face.b .ft{line-height:1.45}.ft.long{font-size:1.125rem;letter-spacing:0}.face.b .ft.long{font-size:1rem}
+.face.b,.fcard input:checked~.flip .face:not(.b){visibility:hidden}.fcard input:checked~.flip .face.b{visibility:visible}
+@media (min-width:860px){.fcard{height:16rem}.face{font-size:2rem}.face.b{font-size:1.25rem}}`;
+const side = (text, html, b, n) => `<div class="face${b}"><small>card 1 of ${n}</small><div class="ft${text.length > 80 ? ' long' : ''}">${html}</div><em>tap to flip</em></div>`;
+
 export function deckHtml(d, { signed = false, me = null, origin = '' } = {}) {
-  const show = d.cards.slice(0, 25), id = esc(d.id);
-  return page({ title: `${d.title} flashcards · cramdeck`, index: origin && `${origin}/community/${d.id}`, desc: `${d.n} free flashcards: ${d.cards.slice(0, 4).map((c) => c.front).join(', ')}`.slice(0, 160), signed, me, active: 'community', back: { href: '/community', label: 'community' }, h1: esc(d.title), w: 'w-study', body: `
+  const show = d.cards.slice(0, 25), id = esc(d.id), title = plainMath(d.title), left = { tex: 4000 }, top = d.cards[0];
+  const front = cardHtml(top.front, left), back = cardHtml(top.back, left);
+  return withKatex(page({ title: `${title} flashcards · cramdeck`, index: origin && `${origin}/community/${d.id}`, desc: `${d.n} free flashcards: ${d.cards.slice(0, 4).map((c) => plainMath(c.front)).join(', ')}`.slice(0, 160), og: { title, desc: deckLine(d.n) }, signed, me, active: 'community', back: { href: '/community', label: 'community' }, h1: esc(title), w: 'w-study', css: DECK_CSS, body: `
 <div class="meta">${d.subject ? `<span class="subj">${esc(d.subject)}</span>` : ''}<span>${d.n} cards${d.saves ? ` · saved ${d.saves}×` : ''}</span><div class="by">${pfp(d.author, d.pic)}<span>published by ${esc(d.author)}</span></div></div>
-<div class="btns"><a class="btn dark" href="/community/study.${id}">study it</a>
+<label class="fcard"><input type="checkbox" aria-label="flip the card"><div class="flip">${side(top.front, front, '', d.n)}${side(top.back, back, ' b', d.n)}</div></label>
+<div class="btns"><a class="btn dark" href="/community/study.${id}?m=flashcards">study it</a>
 ${signed ? `<form method="post" action="/community/${id}/save"><button class="btn light">save to my sets</button></form>` : `<form method="post" action="/community/${id}/save"><button class="btn light">sign up free to save it</button></form>`}</div>
-${signed ? '' : `<p class="fine" style="margin-top:0">or <a href="/community/study.${id}">study it without an account</a>.</p>`}
-<ul class="list">${show.map((c) => `<li><b>${esc(c.front)}</b><span>${esc(c.back)}</span></li>`).join('')}</ul>
+${signed ? '' : `<p class="fine" style="margin-top:0">free, no account needed.</p>`}
+<ul class="list">${show.map((c) => `<li><b>${cardHtml(c.front, left)}</b><span>${cardHtml(c.back, left)}</span></li>`).join('')}</ul>
 ${d.cards.length > show.length ? `<p class="empty">and ${d.cards.length - show.length} more. open it to study them all.</p>` : ''}
-${signed ? `<form class="report" method="post" action="/community/${id}/report">copied from somewhere, or breaks the rules? <button>report this deck</button></form>` : ''}` });
+${signed ? `<form class="report" method="post" action="/community/${id}/report">copied from somewhere, or breaks the rules? <button>report this deck</button></form>` : ''}` }));
 }

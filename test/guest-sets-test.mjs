@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, CLERK_KEYS, mockClerkSignIn } from './fakes.mjs';
 import { vendorAsset } from '../src/vendor.js';
+import { parseCards } from '../src/cards.js';
+import { QUIZLET_STEPS } from '../src/landing.js';
 
 const ID = 'abcdef012345';
 
@@ -36,8 +38,33 @@ test('signed in, /new is the account editor and a kept set goes to the sets page
   const to = async (p) => (await w.req(p, { headers: { cookie: `__Host-o=${u}` } })).headers.get('location');
   assert.equal(await to('/new'), '/study/new');
   assert.equal(await to('/new?upload=1'), '/study/new?upload=1');
+  assert.equal(await to('/new?paste=quizlet'), '/study/new?paste=quizlet');
+  assert.equal(await to('/new?paste=x'), '/study/new?paste=1');
   assert.equal(await to(`/new?edit=${ID}`), '/study');
   assert.equal(await to(`/new/${ID}`), '/study');
+});
+
+test('bring your quizlet set: the front page links to the paste box, with the same steps and no script', async () => {
+  const { req } = await world();
+  const r = await req('/'), h = await r.text();
+  assert.match(h, /how it works<\/h2>[^]*bring your quizlet set<\/h2>[^]*only exports sets you made yourself[^]*href="\/new\?paste=quizlet"[^]*study with your class/);
+  assert.doesNotMatch(h, /<script|<textarea/);
+  assert.doesNotMatch(r.headers.get('content-security-policy'), /script-src/);
+  const ed = await req('/new?paste=quizlet'), e = await ed.text();
+  assert.equal(ed.status, 200);
+  assert.ok(h.includes(QUIZLET_STEPS) && e.includes(QUIZLET_STEPS));
+});
+
+test('a quizlet export becomes cards: tab and new line, or the separators it lets you pick', () => {
+  const want = [['la casa', 'the house; the home'], ['el perro', 'the dog, a pet'], ['ser', 'to be: lasting']];
+  const pairs = (t) => parseCards(t).map((c) => [c.front, c.back]);
+  assert.deepEqual(pairs(want.map((c) => c.join('\t')).join('\n')), want);
+  assert.deepEqual(pairs(want.map((c) => c.join('\t')).join('\r\n\r\n')), want);
+  assert.deepEqual(pairs(want.map((c) => c.join(' - ')).join('\n\n')), want);
+  const plain = [['uno', 'one'], ['dos', 'two'], ['tres', 'three']];
+  for (const a of ['\t', ',']) for (const b of ['\n', ';']) assert.deepEqual(pairs(plain.map((c) => c.join(a)).join(b) + b), plain, JSON.stringify(a + b));
+  // One card whose definition has semicolons stays one card.
+  assert.deepEqual(pairs('osmosis\twater moves; no energy; high to low'), [['osmosis', 'water moves; no energy; high to low']]);
 });
 
 test('KaTeX for the browser is served only when it matches the pinned release', async () => {

@@ -8,7 +8,7 @@
 // key, the 4th part of the study token; ops from Dimpy come only through the CramdeckInternal RPC entrypoint.
 import { cleanEnv, sameText, pageToken } from './crypto.js';
 import { getState, setState } from './state.js';
-import { getPage, listPages, dropPage, pageLink, putPage, parseCards, listShares, addShare, dropShare, shareLink, storeCards, findPage, ownLink, setLink, cleanCards, copyCard } from './cards.js';
+import { getPage, listPages, dropPage, pageLink, putPage, parseCards, listShares, addShare, dropShare, shareLink, shareUrl, storeCards, findPage, ownLink, setLink, cleanCards, copyCard } from './cards.js';
 import { getProfile, setProfile, publish, unpublish, published, dropLibrary } from './library.js';
 import { syncProgress, mergeGuest, remapProgress, studyLine, studyStats, studyNudge, studyStreak, studyDay, getPrefs, setPrefs, okTz } from './studysync.js';
 import { teachBack } from './teach.js';
@@ -161,7 +161,7 @@ export class Account {
       const stats = Object.fromEntries((await studyStats(env, Date.now(), tz)).map((x) => [x.id, { known: x.known, due: x.due, dueNow: x.dueNow, newN: x.newN, studied: x.studied, exam: x.exam, ready: x.ready, mode: x.mode, next: x.next, nextN: x.nextN }]));
       const sets = await Promise.all((await listPages(env, 'cards')).map(async (p) => { const d = await getPage(env, 'cards', p.id); return { id: p.id, title: p.title, n: (d?.cards || []).length, url: setLink(this.env, p.id), cards: (d?.cards || []).map(copyCard), ...(stats[p.id] || {}) }; }));
       const titles = Object.fromEntries(sets.map((p) => [p.id, p.title]));
-      const shares = await Promise.all((await listShares(env)).filter((s) => titles[s.id]).map(async (s) => ({ sh: s.sh, id: s.id, title: titles[s.id], until: s.until, url: s.code ? `${this.env.PUBLIC_URL}/s/${s.code}` : await shareLink(this.env, env.USER_ID, s.id, s.sh, s.until) })));
+      const shares = await Promise.all((await listShares(env)).filter((s) => titles[s.id]).map(async (s) => ({ sh: s.sh, id: s.id, title: titles[s.id], n: sets.find((p) => p.id === s.id).n, until: s.until, url: s.code ? `${this.env.PUBLIC_URL}/s/${s.code}` : await shareLink(this.env, env.USER_ID, s.id, s.sh, s.until) })));
       return { apps: await listApps(env), mcp: `${this.env.PUBLIC_URL.replace(/\/$/, '')}/mcp`, shares, profile: await getProfile(env), published: await published(env), google: standalone, now: Date.now(), today: studyDay(Date.now(), tz), name: env.NAME || null, paid: Boolean(member.paid), weekLeft: member.weekLeft !== false, streak: await studyStreak(env, tz), prefs: await getPrefs(env), tz, sets };
     }
     // The set behind a short address (/set/<first 8 of its id>).
@@ -188,11 +188,11 @@ export class Account {
     if (body.act === 'profile') return setProfile(env, { name: body.name, pic: body.pic === 'none' ? '' : body.pic || undefined });
     const del = v.match(/^cards:([0-9a-f]{24})$/);
     if (body.act === 'delete' && del) await dropPage(env, 'cards', del[1]);
-    if (body.act === 'share' && del) await addShare(env, del[1], body.days);
+    if (body.act === 'share' && del) { const s = await addShare(env, del[1], body.days); return s ? { ok: true, url: await shareUrl(env, s) } : { ok: true }; }
     if (body.act === 'unshare' && /^[0-9a-f]{8}$/.test(v)) await dropShare(env, (s) => s.sh === v);
     // A set they typed themselves: free on every plan. A new one, or an edit that replaces one's cards.
     if (body.act === 'cards_new' || body.act === 'cards_edit') {
-      if (body.act === 'cards_new' && body.copy && (await listPages(env, 'cards')).length >= 40) return { ok: false, why: 'full' };
+      if (body.act === 'cards_new' && (await listPages(env, 'cards')).length >= 40) return { ok: false, why: 'full' };
       // The card-by-card editor sends the cards as JSON; a pasted list (or an older form) as text.
       let cards = [];
       try { const j = body.cards ? JSON.parse(body.cards) : null; if (Array.isArray(j)) cards = cleanCards(j); } catch { cards = []; }

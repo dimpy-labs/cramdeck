@@ -9,7 +9,7 @@ export const STEPS_CSS = `.how{border-top:1px solid var(--line);margin:0}.how su
 
 export const connectSteps = (url) => `<details class="how"><summary>claude</summary><ol>
 <li>open claude's connectors page.</li><li>press <b>add</b>, then <b>add custom connector</b>.</li><li>paste <code>${esc(url)}</code>, press <b>continue</b>, then <b>add</b>.</li><li>press <b>connect</b>, then <b>allow</b> on the cramdeck page that opens.</li>
-</ol><a class="chip" href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">open claude</a></details>
+</ol><a class="chip" href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">open claude</a> <a class="chip" href="https://claude.ai/directory/cramdeck" target="_blank" rel="noopener">see it in claude's directory</a></details>
 <details class="how"><summary>chatgpt</summary><ol>
 <li>open chatgpt's plugins page.</li><li>press <b>+</b>, then <b>add custom mcp server</b>. if you don't see it, turn on developer mode in chatgpt's settings.</li><li>name it cramdeck, paste <code>${esc(url)}</code> as the server url and pick <b>oauth</b>.</li><li>accept the notice, press <b>create as a plugin</b>, then <b>allow</b> on the cramdeck page that opens.</li><li>in a new chat, type <b>@</b> and pick cramdeck.</li>
 </ol><a class="chip" href="https://chatgpt.com/plugins" target="_blank" rel="noopener">open chatgpt</a></details>

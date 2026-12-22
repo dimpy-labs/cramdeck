@@ -3,7 +3,7 @@
 // sharing and publishing, the community and their crews, and changing or removing the cards of their own sets. Nothing
 // here deletes a set or a crew. Deleting the account deletes these with everything else.
 import { getState, setState } from './state.js';
-import { getPage, listPages, putPage, setLink, cleanCards, listShares, addShare, dropShare, shareLink, SHARE_DAYS, copyCard } from './cards.js';
+import { getPage, listPages, putPage, setLink, cleanCards, listShares, addShare, dropShare, shareLink, SHARE_DAYS, SHARE_DEFAULT_DAYS, copyCard } from './cards.js';
 import { syncProgress, studyStats, getPrefs, remapProgress } from './studysync.js';
 import { getProfile, publish, unpublish, published, search, getDeck as communityDeck, countSave } from './library.js';
 import { myCrews, isMember, getCrew, crewPage, makeCrew, addDeck, getDeck as crewDeck, setExam } from './crews.js';
@@ -150,11 +150,11 @@ async function run(env, tool, a, full, now) {
   }
 
   if (tool === 'search_community') {
-    const rows = db ? await search(db, a.query, { s: a.subject, sort: a.sort === 'new' ? 'new' : 'saved', limit: 20 }) : [];
+    const rows = db ? await search(db, a.query, { s: a.subject, sort: a.sort === 'new' ? 'new' : 'saved', limit: 20, official: env.OFFICIAL_UIDS }) : [];
     return { data: { note: OTHERS, decks: rows.slice(0, 20).map((d) => ({ deck_id: d.id, title: d.title, subject: d.subject, cards: d.n, by: d.author, saves: d.saves })), more: rows.length > 20 } };
   }
   if (tool === 'get_community_deck' || tool === 'save_community_deck') {
-    const deck = db ? await communityDeck(db, a.deck_id) : null;
+    const deck = db ? await communityDeck(db, a.deck_id, env.OFFICIAL_UIDS) : null;
     if (!deck) return { error: 'no community deck with that deck_id. call search_community for the ids.' };
     if (tool === 'get_community_deck') return { data: { note: OTHERS, deck_id: deck.id, title: deck.title, subject: deck.subject, by: deck.author, url: `${env.PUBLIC_URL}/community/${deck.id}`, cards: deck.cards.map(front) } };
     const made = await newSet(deck.title, cleanCards(deck.cards));
@@ -217,7 +217,7 @@ async function run(env, tool, a, full, now) {
   if (tool === 'share_set') {
     if (!set) return { error: NO_SET };
     if (a.days !== undefined && !SHARE_DAYS.includes(a.days)) return { error: 'days is 1, 7, 30, or 0 for no end date.' };
-    const s = await addShare(env, id, a.days === undefined ? 7 : a.days, now);
+    const s = await addShare(env, id, a.days === undefined ? SHARE_DEFAULT_DAYS : a.days, now);
     return { data: { set_id: id, title: set.title, share_link: s.code ? `${env.PUBLIC_URL}/s/${s.code}` : await shareLink(env, env.USER_ID, id, s.sh, s.until), works_until: s.until ? new Date(s.until).toISOString() : 'no end date' } };
   }
   if (tool === 'stop_sharing') {

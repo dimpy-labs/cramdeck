@@ -164,12 +164,14 @@ test('a share link opens for anyone without signing them in or showing the owner
   assert.equal(r.headers.get('set-cookie'), null);
   const page = await r.text();
   assert.match(page, /"front":"atp"/);
+  assert.match(page, />free, no account needed<\/p>/); // a signed-out friend is told at once
   assert.doesNotMatch(page, /id="visChip"|name="u"/);
   assert.doesNotMatch(page, new RegExp(u.split('.')[3])); // the owner's study key never shows
   // With someone else's sign-in cookie: still the share, and their cookie isn't replaced.
   const other = await w.req(path, { headers: { cookie: `__Host-o=${await linkOf(w, B, 'Sam')}` } });
   assert.equal(other.status, 200);
   assert.equal(other.headers.get('set-cookie'), null);
+  assert.doesNotMatch(await other.text(), /free, no account needed/);
   // A changed share id, or another member's id in it, opens nothing.
   const [uid, id, sh, until, sig] = path.slice(7).split('.');
   assert.equal((await w.req(`/cards/${uid}.${id}.${sh.replace(/.$/, (c) => (c === '0' ? '1' : '0'))}.${until}.${sig}`)).status, 404);

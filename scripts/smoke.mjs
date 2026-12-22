@@ -21,7 +21,7 @@ const server = createServer(async (req, res) => {
   if (as) { res.writeHead(302, { location: `/study?u=${as}` }); return res.end(); }
   const chunks = []; for await (const c of req) chunks.push(c);
   if (req.method === 'POST') posts.push(req.url);
-  const r = await w.worker.fetch(new Request(`${base}${req.url}`, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), w.env);
+  const r = await w.worker.fetch(new Request(`${base}${req.url}`, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), w.env, { waitUntil() {} });
   const h = Object.fromEntries(r.headers); delete h['content-encoding'];
   if (r.headers.getSetCookie().length) h['set-cookie'] = r.headers.getSetCookie();
   res.writeHead(r.status, h); res.end(Buffer.from(await r.arrayBuffer()));
@@ -107,11 +107,13 @@ try {
     await go('/study');
     return (await js(`${$}return [qa('a.tt')[0].textContent,q('[data-sort=name]').getAttribute('aria-pressed')].join('|')`)) === 'Bio cells|true' || 'not kept';
   });
-  await check('the ··· menu opens with open, share, edit, delete', async () => (await js(`${$}qa('[data-more]')[0].click();return $('moreDlg').open&&qa('#menuMain a, #menuMain button').length===4`)) || 'menu not open');
+  await check('the ··· menu opens with open, share, edit, delete', async () => (await js(`${$}qa('[data-more]')[0].click();return $('moreDlg').open&&qa('#menuMain a.b2, #menuMain button.b2').length===4`)) || 'menu not open');
   await check('share from the menu makes a link listed on you', async () => {
-    await js(`${$}$('mShare').click();`);
-    await act(`${$}$('shareDlg').querySelector('form').requestSubmit();`);
-    return (await js(`${$}return location.pathname==='/me'&&qa('.share [data-copy]').length===1`)) || 'no link on /me';
+    // One press: the share sheet (a stand-in here) gets the short link and a ready line. A second press sends the same link.
+    const r = await js(`${$}const sent=[];Object.defineProperty(navigator,'share',{configurable:true,value:async(d)=>{sent.push(d)}});for(let k=0;k<2;k++){qa('[data-more]')[0].click();$('mShare').click();await new Promise((r)=>setTimeout(r,400))}return sent`);
+    if (r.length !== 2 || r[0].url !== r[1].url || !/\/s\/[a-z0-9]{10}$/.test(r[0].url) || !/: \d flashcards, free to study, no sign-up$/.test(r[0].text)) return r;
+    await go('/me');
+    return (await js(`${$}return qa('.share [data-copy]').length===1`)) || 'no link on /me';
   });
   await check('a tile click opens the set overview', async () => {
     await go('/study');
@@ -279,6 +281,21 @@ try {
   const deckId = (await w.env.INDEX.prepare('SELECT id FROM library').first()).id;
   const keys = `return Object.keys(localStorage).sort().join(' ')`;
   const tile = `${$}const t=qa('article.set').find((a)=>a.textContent.includes('Bio cells'));return t?[...t.querySelectorAll('.meta span')].map((s)=>s.textContent).join('|'):'no tile'`;
+  await check('front page: try a deck first opens on a card, and keeps nothing by opening', async () => {
+    await send('Network.clearBrowserCookies');
+    await go('/'); await js('localStorage.clear()');
+    await act(`${$}q('a.try').click();`);
+    await sleep(800);
+    const at = await js(`${$}return location.pathname+location.search+' '+$('ov').hidden+' '+$('st').hidden`), k = await js(keys);
+    return (at === `/community/study.${deckId}?m=flashcards true false` && !/-d( |$)/.test(k)) || `${at} / ${k}`;
+  });
+  await check('community deck: the top card flips, and "study it" opens the flashcards signed out', async () => {
+    await send('Network.clearBrowserCookies'); await go(`/community/${deckId}`);
+    const f = await js(`${$}const v=()=>getComputedStyle(q('.face.b')).visibility,a=v();q('.fcard .ft').click();await new Promise((r)=>setTimeout(r,600));return [a,v(),q('.btns .btn').getBoundingClientRect().bottom<664].join()`);
+    await act(`${$}q('.btns .btn').click();`);
+    const s = await js(`${$}return !$('st').hidden&&$('ov').hidden&&location.search==='?m=flashcards'`);
+    return (f === 'hidden,visible,true' && s === true) || `${f} / ${s}`;
+  });
   await check('accounts: a guest studies a community deck and keeps a copy to merge', async () => {
     await send('Network.clearBrowserCookies');
     await go('/'); await js('localStorage.clear()');
@@ -363,7 +380,9 @@ try {
     await act(`${$}$('saveBtn').click();`);
     const [p, t] = [await js('return location.pathname'), await js(sm)];
     k = await js(keys);
-    return (p === '/study' && t === '1 of 3 known|0 due|2 new' && !k.includes(`dimpy-cards-${id}`)) || `${p} / ${t} / ${k}`;
+    // The link it was saved from says so on Rae's list (opens: headless Chrome counts as a bot).
+    const told = (await (await w.req('/me', { headers: { cookie: `__Host-o=${r2}` } })).text()).includes('<br>saved 1 time<');
+    return (p === '/study' && t === '1 of 3 known|0 due|2 new' && !k.includes(`dimpy-cards-${id}`) && told) || `${p} / ${t} / ${k} / ${told}`;
   });
   // Without an account (Ethan, 2026-12-22): make a set, study it, edit it, then sign in and find it in the account.
   await check('guest: makes a set with math and studies it, with nothing sent to the server', async () => {
@@ -402,6 +421,11 @@ try {
     const r = await js(`${$}$('title').value='Big';const t=qa('.cardrow textarea');t[0].value='a';t[1].value='b';const o=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new Error('full')};$('editor').requestSubmit();Storage.prototype.setItem=o;return [location.pathname,$('pasteText').value,$('toast').hidden].join('|')`);
     return r === '/new|a\tb|false' || r;
   });
+  await check('guest: the quizlet link opens the paste box ready, and an export becomes cards with nothing sent', async () => {
+    await go('/'); await act(`document.querySelector('a[href="/new?paste=quizlet"]').click()`); posts.length = 0;
+    const r = await js(`${$}const t=$('pasteText'),ready=document.activeElement===t&&!$('quizlet').hidden,out=[];for(const v of ['la casa\\tthe house\\nel perro\\tthe dog','uno,one;dos,two;tres,three']){t.value=v;t.dispatchEvent(new Event('input'));out.push($('prev').querySelector('b').textContent)}return [ready,...out,$('saveBtn').textContent].join('|')`);
+    return (r === 'true|2 cards found|3 cards found|save 3 cards' && !posts.length) || `${r} posts: ${posts}`;
+  });
   await check('guest: signing in moves the set and its progress into the account', async () => {
     gia = (await mockClerkSignIn(w, 'user_gia', 'Gia')).u;
     await go('/as/gia'); await sleep(1500);
@@ -434,7 +458,8 @@ try {
     const kim = (await mockClerkSignIn(w, 'user_kim', 'Kim')).u;
     await go(`/study?u=${kim}`); await sleep(1500);
     const t = await js(`${$}const t=qa('article.set').find((a)=>a.textContent.includes('Share me'));return t?t.querySelector('.meta').textContent:'no tile'`), k = await js(keys);
-    return (/1 of 3 known/.test(t) && !k.includes('dimpy-cards-')) || `${t} / ${k}`;
+    const told = (await (await w.req('/me', ask)).text()).includes('<br>saved 1 time<');
+    return (/1 of 3 known/.test(t) && !k.includes('dimpy-cards-') && told) || `${t} / ${k} / ${told}`;
   });
   await check('guest: delete asks first, then clears the set from the browser; a missing set says so', async () => {
     await go('/study'); await act(`${$}logOut();`); await go('/new');

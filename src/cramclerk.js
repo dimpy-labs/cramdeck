@@ -113,8 +113,8 @@ export function clerkHeaders(env, nonce) {
   };
 }
 
-// Dedicated Clerk sign-in page inside Cramdeck's own cream/ink page frame.
-export function clerkSignInHtml(env, nonce, end = null) {
+// Dedicated Clerk sign-in page inside Cramdeck's own cream/ink page frame. keep: they pressed save on a community deck first.
+export function clerkSignInHtml(env, nonce, end = null, keep = false) {
   const pk = String(env.CLERK_PUBLISHABLE_KEY || '').trim();
   const domain = clerkDomain(pk);
   return `<!doctype html>
@@ -124,7 +124,7 @@ export function clerkSignInHtml(env, nonce, end = null) {
 ${CRAM_CSS}
 ${FRAME_CSS}
 ${FOOT_CSS}
-.top h1{text-align:center}.top .backl{margin-left:auto;margin-right:auto}
+.top :is(h1,.sub){text-align:center}.top .backl{margin-left:auto;margin-right:auto}
 .clk{display:grid;justify-items:center;gap:1.1rem;padding:1rem 0 1.4rem}
 .clk-card{width:100%;max-width:22rem;text-align:center;display:grid;gap:.85rem}
 .clk-card h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.45rem;margin:0}
@@ -136,7 +136,7 @@ ${FOOT_CSS}
 #clerkMount :is(.cl-headerTitle,.cl-headerSubtitle):empty{display:none}
 #clerkMount .cl-headerTitle{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.45rem;line-height:1.2}
 #clerkMount .cl-headerSubtitle{font-size:.9375rem;color:var(--ink2)}
-</style></head><body class="frame w-read">${band({ signin: false, h1: end ? (end.del ? 'deleting your account' : 'logging out') : 'sign in or sign up' })}
+</style></head><body class="frame w-read">${band({ signin: false, h1: end ? (end.del ? 'deleting your account' : 'logging out') : `sign in or sign up${keep ? ' to save this deck' : ''}`, sub: end ? '' : 'free. no ads. no trackers.' })}
 <main id="main" class="sheet"><div class="in"><div class="clk">
 <div id="clerkMount"><p id="clkLoad" style="color:var(--muted)">loading sign-in...</p></div>
 <div id="clkReady" class="clk-card" hidden><h2 id="clkWho">continue to cramdeck</h2><p>your study sets stay synced to this account.</p><div class="clk-acts"><button class="b1 full" id="clkGo" type="button">continue</button><button class="b2 full" id="clkSwitch" type="button">use a different account</button></div></div>

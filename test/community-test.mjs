@@ -14,9 +14,13 @@ test('community and crew copies do not delete a full account\'s oldest set', asy
   const u = clerk.u, cookie = `__Host-o=${u}`, post = (path, fields) => w.post(path, fields, cookie);
   for (let n = 0; n < 40; n++) await post('/study', { u, act: 'cards_new', title: `Set ${n}`, cards: JSON.stringify([{ front: 'a', back: 'b' }, { front: 'c', back: 'd' }, { front: 'e', back: 'f' }]) });
   const sets = JSON.parse(await w.state(A, 'cardss'));
+  // A 41st set typed by hand is refused too, and the editor says so before they type one.
+  assert.match((await post('/study', { u, act: 'cards_new', title: 'One more', text: 'a - b' })).headers.get('location'), /why=full/);
+  assert.deepEqual(JSON.parse(await w.state(A, 'cardss')), sets);
+  assert.equal((await w.req('/study/new', { headers: { cookie } })).headers.get('location'), '/study?why=full');
   await post('/study', { u, act: 'publish', v: sets[0].id, subject: 'Bio' });
   const deck = w.env.INDEX.db.prepare('SELECT id FROM library').get().id;
-  const crew = (await post('/crews', { act: 'make', name: 'Bio' })).headers.get('location');
+  const crew =(await post('/crews', { act: 'make', name: 'Bio' })).headers.get('location');
   await post(crew, { act: 'add_deck', set: sets[0].id });
   const crewDeck = w.env.INDEX.db.prepare('SELECT id FROM crew_decks').get().id;
   for (const [path, fields] of [[`/community/${deck}/save`, {}], [crew, { act: 'save', deck: crewDeck }]]) {
@@ -80,9 +84,18 @@ test('community: profile, publish, search, open, study, save, report, unpublish'
   assert.match(deck, /published by Rae S/);
   assert.match(deck, /<li><b>mitochondria<\/b><span>the powerhouse of the cell<\/span><\/li>/);
   assert.match(deck, new RegExp(`action="/community/${deckId}/save"><button class="btn light">sign up free to save it`));
+  // Its first card is on top and flips with no script; "study it" opens the flashcards, not the set's menu.
+  assert.match(deck, /<label class="fcard"><input type="checkbox"[^]*card 1 of 3<\/small><div class="ft">mitochondria<[^]*<div class="ft">the powerhouse of the cell<[^]*class="btns"/);
+  assert.match(deck, new RegExp(`<a class="btn dark" href="/community/study.${deckId}\\?m=flashcards">study it</a>`));
+  assert.doesNotMatch(deck, /<script/);
   const studyPage = await req(`/community/study.${deckId}`);
   assert.equal(studyPage.status, 200);
-  assert.match(await studyPage.text(), /"front":"ribosome"/);
+  const studyText = await studyPage.text();
+  assert.match(studyText, /"front":"ribosome"/);
+  // Signed out, both pages say it is free and needs no account; signed in, neither does.
+  assert.match(deck, />free, no account needed\.<\/p>/);
+  assert.match(studyText, />free, no account needed<\/p>/);
+  for (const p of [`/community/${deckId}`, `/community/study.${deckId}`]) assert.doesNotMatch(await (await req(p, { headers: { cookie: sam.cookie } })).text(), /free, no account needed/);
 
   // Saving: only signed in; Sam gets his own copy and the count goes up once.
   assert.equal((await form(`/community/${deckId}/save`, {})).headers.get('location'), '/dimpyonboarding');
@@ -145,4 +158,77 @@ test('community: profile, publish, search, open, study, save, report, unpublish'
   assert.equal(INDEX.db.prepare('SELECT count(*) AS n FROM library').get().n, 1);
   assert.deepEqual(await fromDimpy('wipe', { uid: B }), { deleted: true });
   assert.equal(INDEX.db.prepare('SELECT count(*) AS n FROM library').get().n, 0);
+});
+
+test('front page: try a deck first opens a card of TRY_DECK or the top deck, else the community', async () => {
+  const w = await world();
+  const tryHref = async () => (await (await w.req('/')).text()).match(/<a class="try" href="([^"]+)">try a deck first<\/a>/)[1];
+  const put = (id, saves) => w.env.INDEX.db.prepare("INSERT INTO library (id, owner, set_id, title, subject, cards, n, author, pic, at, saves) VALUES (?, ?, ?, 'Deck', '', '[]', 3, 'Rae', '', 1, ?)").run(id, A, id, saves);
+  const study = (id) => `/community/study.${id}?m=flashcards`;
+  assert.equal(await tryHref(), '/community');
+  w.env.TRY_DECK = '222222222222';
+  assert.equal(await tryHref(), '/community'); // set, but no decks at all
+  delete w.env.TRY_DECK;
+  put('111111111111', 5);
+  put('222222222222', 0);
+  assert.equal(await tryHref(), study('111111111111'));
+  w.env.TRY_DECK = '222222222222';
+  assert.equal(await tryHref(), study('222222222222'));
+  w.env.INDEX.db.prepare("UPDATE library SET hidden = 1 WHERE id = '222222222222'").run(); // reported until hidden
+  assert.equal(await tryHref(), study('111111111111'));
+  w.env.TRY_DECK = '333333333333'; // never there
+  assert.equal(await tryHref(), study('111111111111'));
+});
+
+test('our own decks say published by Cramdeck, and nobody else can take the name', async () => {
+  const w = await world(), db = w.env.INDEX.db;
+  const account = async (uid, name) => {
+    const u = new URL((await w.fromDimpy('link', { uid, name })).url).searchParams.get('u'), cookie = `__Host-o=${u}`;
+    return { cookie, post: (f) => w.post('/study', { u, ...f }), get: async (p) => (await w.req(p, { headers: { cookie } })).text() };
+  };
+  const rae = await account(A, 'Rae'), sam = await account(B, 'Sam');
+  const cards = JSON.stringify([{ front: 'a', back: 'b' }, { front: 'c', back: 'd' }, { front: 'e', back: 'f' }]);
+  const put = async (who, uid, title) => {
+    await who.post({ act: 'cards_new', v: '', title, cards });
+    const v = JSON.parse(await w.state(uid, 'cardss')).find((s) => s.title === title).id;
+    await who.post({ act: 'publish', v, subject: 'Bio' });
+    return { v, id: db.prepare('SELECT id FROM library WHERE set_id = ?').get(v).id };
+  };
+  const ours = await put(rae, A, 'Our cells'), theirs = await put(sam, B, 'Sam cells');
+  const page = async (id) => (await w.req(`/community/${id}`)).text();
+  assert.match(await page(ours.id), /published by Rae</); // unset: nothing changes
+
+  // Set: decks already up change at once, on the deck page, in search and on the front page (the AI tools: test/mcp-test.mjs). Sam's stay Sam's.
+  w.env.OFFICIAL_UIDS = ` ${C}, ${A} `;
+  const check = async () => {
+    const deck = await page(ours.id), list = await (await w.req('/community?q=cells')).text();
+    assert.match(deck, /<img class="pfp" src="\/img\/study-icon\.png" alt=""><span>published by Cramdeck<\/span>/);
+    assert.match(list, /<img class="pfp" src="\/img\/study-icon\.png" alt=""><span>Cramdeck<\/span>/);
+    assert.match(list, /<span>Sam<\/span>/);
+    for (const html of [deck, list, await (await w.req('/')).text(), await (await w.req(`/community/study.${ours.id}`)).text()]) {
+      assert.doesNotMatch(html, new RegExp(A));
+      assert.doesNotMatch(html, /\bRae\b/);
+    }
+  };
+  await check();
+  assert.match(await page(theirs.id), /published by Sam</);
+
+  // Kept through a profile change and publishing again; their own profile and crews keep their own name.
+  await rae.post({ act: 'profile', name: 'Rae S', pic: PIC });
+  await rae.post({ act: 'publish', v: ours.v, subject: 'Bio' });
+  await check();
+  assert.match(await rae.get('/me'), /<b>Rae S<\/b>/);
+  await w.post('/crews', { act: 'make', name: 'Bio' }, rae.cookie);
+  assert.equal(db.prepare('SELECT name FROM crew_members').get().name, 'Rae S');
+
+  // Look-alikes are refused with the page's own message; the stand-in name every nameless account has still saves.
+  for (const name of ['Cramdeck', 'cramdeck team', 'The Cram Deck', 'Cr4md3ck', 'Crámdeck', '\u0421r\u0430\u043Cd\u0435\u0441\u043A']) {
+    assert.equal((await sam.post({ act: 'profile', name, back: '/me' })).headers.get('location'), '/me?why=name', name);
+  }
+  assert.match(await sam.get('/me?why=name'), /that name is not allowed\. try another\./);
+  assert.match(await page(theirs.id), /published by Sam</);
+  for (const name of ['a cramdeck student', 'Marc Decker']) assert.equal((await sam.post({ act: 'profile', name, back: '/me' })).headers.get('location'), '/me', name);
+  // A sign-in name cannot bring it in either.
+  const kim = await account(D, 'Cramdeck Official');
+  assert.match(await kim.get('/me'), /<b>a cramdeck student<\/b>/);
 });

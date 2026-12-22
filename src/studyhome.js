@@ -8,10 +8,11 @@
 // and a "..." menu (open, share, edit, delete). You (/me): profile, plan, shared links, log out, delete. The editor
 // (/study/new, /study/edit/<id>): a focus page with no bars, card by card or a pasted list with a preview.
 import { AVATARS } from './avatars.js';
-import { PAGE_CSS, MASCOT, MASCOT_CSS, CRAM_CSS, CRAM_BRAND, PARSE_JS } from './cards.js';
+import { PAGE_CSS, MASCOT, MASCOT_CSS, CRAM_CSS, CRAM_BRAND, PARSE_JS, SHARE_DEFAULT_DAYS } from './cards.js';
 import { VENDOR } from './vendor.js';
+import { QUIZLET_STEPS } from './landing.js';
 import { connectSteps, STEPS_CSS } from './connect.js';
-import { esc, foot, FOOT_CSS, pfp, PFP_CSS, band, tabs, FRAME_CSS, FRAME_JS } from './frame.js';
+import { esc, foot, FOOT_CSS, pfp, PFP_CSS, band, tabs, FRAME_CSS, FRAME_JS, SHARE_JS, ogPic } from './frame.js';
 import { studyDay } from './studysync.js';
 export { FOOT_CSS, foot, esc } from './frame.js';
 const data = (v) => JSON.stringify(v).replace(/</g, '\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
@@ -66,8 +67,8 @@ export function studyHomeHtml(d, u, nonce = '') {
 <p>${sk.froze ? 'you missed a day and your free freeze covered it. it comes back after 7 more days of studying.' : 'miss a day and a free freeze covers it, once a week.'}</p>
 <button class="link" type="button" id="streakOff">hide my streak</button></dialog>` : '';
   const today = sets.length ? `<div class="today">
-<div class="stat"><b>${due}</b><span>${due ? `card${due === 1 ? '' : 's'} to study today, about ${Math.max(1, Math.round(due / 3))} minutes${top ? `. first up: ${esc(top.title.toLowerCase())}` : ''}` : `nothing due. you're caught up.${soonest ? ` ${soonN} card${soonN === 1 ? '' : 's'} come${soonN === 1 ? 's' : ''} back ${back(soonest)}.` : ''}`}</span>${due && top ? `<a class="b1 sm" href="${esc(go(top))}">start studying</a>` : ''}</div>
-<div class="stat"><b>${known} <small>of ${cardsAll}</small></b><span>cards known across your sets</span><div class="meter"><i style="width:${pct(known, cardsAll)}%"></i></div></div>
+<div class="stat"><b>${due}</b><span>${due ? `card${due === 1 ? '' : 's'} to study today, about ${Math.max(1, Math.round(due / 3))} minute${Math.round(due / 3) > 1 ? 's' : ''}${top ? `. first up: ${esc(top.title.toLowerCase())}` : ''}` : `nothing due. you're caught up.${soonest ? ` ${soonN} card${soonN === 1 ? '' : 's'} come${soonN === 1 ? 's' : ''} back ${back(soonest)}.` : ''}`}</span>${due && top ? `<a class="b1 sm" href="${esc(go(top))}">start studying</a>` : ''}</div>
+<div class="stat"><b>${known} <small>of ${cardsAll}</small></b><span>card${cardsAll === 1 ? '' : 's'} known across your sets</span><div class="meter"><i style="width:${pct(known, cardsAll)}%"></i></div></div>
 ${next ? `<div class="stat"><b>${next.ready ?? 0}% <small>ready</small></b><span>${esc(next.title.toLowerCase())} exam ${inDays(next.exam)}${daysTo(next.exam) <= 3 ? '. crunch mode is on: weakest cards first' : ''}</span><div class="meter"><i style="width:${next.ready ?? 0}%"></i></div></div>` : '<div class="stat"><b>no exam <small>yet</small></b><span>set an exam date on a set and cramdeck paces you to it, then shows how ready you are</span></div>'}
 ${streakTile}</div>` : '';
   const tile = (p, i) => `<article class="set" data-i="${i}" data-due="${p.due ?? p.n}" data-name="${esc(p.title.toLowerCase())}"><div class="head"><a class="tt" href="${esc(p.url)}">${esc(p.title)}</a><span class="pct">${pct(p.known || 0, p.n)}%</span></div>
@@ -117,15 +118,16 @@ ${tabs('sets')}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 ${streakDlg}
 <dialog class="dlg" id="moreDlg" aria-labelledby="moreH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="moreH"></h2>
-<div class="menu" id="menuMain"><a class="b2" id="mOpen">open the set</a><button class="b2" type="button" id="mShare">share a link</button><a class="b2" id="mEdit">edit cards</a><button class="b2 bad" type="button" id="mDel">delete</button></div>
+<div class="menu" id="menuMain"><a class="b2" id="mOpen">open the set</a><button class="b2" type="button" id="mShare">share</button><button class="link" type="button" id="mFor" aria-haspopup="dialog">link length</button><a class="b2" id="mEdit">edit cards</a><button class="b2 bad" type="button" id="mDel">delete</button></div>
 <div class="menu" id="menuDel" hidden><p>delete this set and its progress? this can't be undone.</p><form method="post" action="/study" id="delForm">${hidden(u, 'delete')}<button class="b1 full">delete it</button></form><button class="b2" type="button" data-close>cancel</button></div></dialog>
 <dialog class="dlg" id="shareDlg" aria-labelledby="shareH"><button class="x" type="button" data-close aria-label="close">×</button><h2 id="shareH">share</h2>
-<form method="post" action="/study">${hidden(u, 'share', '', '/me')}<div class="opts">${[[1, '1 day'], [7, '7 days'], [30, '30 days'], [0, 'no end date']].map(([n, l]) => `<label><input type="radio" name="days" value="${n}"${n === 7 ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
-<button class="b1 full">make the link</button></form></dialog>
-<script type="application/json" id="sets">${data(sets.map((p) => ({ id: p.id, title: p.title, open: p.url })))}</script>
+<form method="post" action="/study">${hidden(u, 'share', '', '/me')}<div class="opts">${[[1, '1 day'], [7, '7 days'], [30, '30 days'], [0, 'no end date']].map(([n, l]) => `<label><input type="radio" name="days" value="${n}"${n === SHARE_DEFAULT_DAYS ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+<button class="b1 full">share</button></form><p>you can see or stop your links under <a href="/me">you</a>.</p></dialog>
+<script type="application/json" id="sets">${data(sets.map((p) => ({ id: p.id, title: p.title, open: p.url, n: p.n })))}</script>
 <script nonce="${nonce}">
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 ${FRAME_JS}
+${SHARE_JS}
 holdFor(${data(u.split('.')[0])});
 // Account settings (src/studysync.js setPrefs): sort order and a hidden streak follow the student to any device.
 const PREFS=${data(d.prefs || {})},pref=(b)=>fetch('/prefs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},...b})}).catch(()=>{});
@@ -140,9 +142,9 @@ document.querySelectorAll('[data-sort]').forEach((b)=>{b.onclick=()=>{order(b.da
 if($('find'))$('find').oninput=()=>{const q=$('find').value.trim().toLowerCase();grid.querySelectorAll('article.set').forEach((x)=>{x.hidden=Boolean(q)&&!x.dataset.name.includes(q)})};
 // The "..." menu of a set: open, share, edit, delete (delete asks first).
 let cur=null;document.querySelectorAll('[data-more]').forEach((b)=>{b.onclick=()=>{cur=SETS.find((s)=>s.id===b.dataset.more);$('moreH').textContent=cur.title;$('mOpen').href=cur.open;$('mEdit').href='/study/edit/'+cur.id;
-$('menuMain').hidden=false;$('menuDel').hidden=true;$('delForm').querySelector('[name=v]').value='cards:'+cur.id;$('moreDlg').showModal()}});
+$('menuMain').hidden=false;$('menuDel').hidden=true;$('delForm').querySelector('[name=v]').value='cards:'+cur.id;$('shareH').textContent='share '+cur.title;$('shareDlg').querySelector('[name=v]').value='cards:'+cur.id;$('moreDlg').showModal()}});
 $('mDel').onclick=()=>{$('menuMain').hidden=true;$('menuDel').hidden=false};
-$('mShare').onclick=()=>{$('moreDlg').close();$('shareH').textContent='share '+cur.title;$('shareDlg').querySelector('[name=v]').value='cards:'+cur.id;$('shareDlg').showModal()};
+{const press=shareForm($('shareDlg'),$('mFor'),()=>[cur.title,cur.n]);$('mShare').onclick=()=>{$('moreDlg').close();press()};$('mFor').onclick=()=>{$('moreDlg').close();$('shareDlg').showModal()}}
 // The streak: shown unless hidden on this device; the tile opens its details.
 const sOff=()=>PREFS.streakOff===true;function streakView(){const b=$('streakBtn');if(!b)return;b.hidden=sOff();$('streakOn').hidden=!sOff()}
 if($('streakBtn')){streakView();$('streakBtn').onclick=()=>$('streakDlg').showModal();
@@ -155,7 +157,7 @@ $('streakOff').onclick=()=>{PREFS.streakOff=true;pref({streakOff:true});$('strea
 // same set (src/studysync.js mergeGuest).
 async function guestUp(){if(guestUp.on)return;guestUp.on=1;let n=0,full=0,bad=0;const slow=setTimeout(()=>toast('saving your progress to your account...',60000),1000);
 for(const kd of Object.keys(localStorage).filter((k)=>/^dimpy-cards-([0-9a-f]{12}|[0-9a-f]{24})-d$/.test(k))){const K=kd.slice(0,-2);
-try{const d=JSON.parse(localStorage.getItem(kd));if(K.length>24&&!d.keep)continue;const r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},src:K.slice(12),title:d.title,cards:d.cards,prog:JSON.parse(localStorage.getItem(K)||'{}'),exam:localStorage.getItem(K+'-exam')||undefined})}),j=r.ok?await r.json():null;
+try{const d=JSON.parse(localStorage.getItem(kd));if(K.length>24&&!d.keep)continue;const r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},src:K.slice(12),from:d.from,title:d.title,cards:d.cards,prog:JSON.parse(localStorage.getItem(K)||'{}'),exam:localStorage.getItem(K+'-exam')||undefined})}),j=r.ok?await r.json():null;
 if(j&&j.ok){n++;Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k))}else if(j&&j.why==='full')full++;else bad++}catch(e){bad++}}
 clearTimeout(slow);guestUp.on=0;if(n)return location.replace('/study?why=merged');
 if(full)toast('your account has 40 sets, so a deck from this device was not added. delete a set, then open this page again. logging out deletes it from this device.',12000);
@@ -168,6 +170,7 @@ guestUp();addEventListener('online',guestUp);
 // You (/me): the profile shown on published decks, the plan, shared links, appearance, log out and deleting the account.
 export function meHtml(d, u, nonce = '') {
   const shares = d.shares || [];
+  const tally = (s) => { const t = [['opened', s.opens], ['saved', s.saves]].filter((x) => x[1] > 0).map(([w, n]) => `${w} ${n} time${n === 1 ? '' : 's'}`).join(', '); return t && `<br>${t}`; };
   const day = (at) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase();
   return `${head('you · cramdeck')}
 <style>${UI_CSS}
@@ -176,7 +179,7 @@ export function meHtml(d, u, nonce = '') {
 .prow{display:flex;align-items:center;gap:1rem}.prow .pfp{width:3.4rem;height:3.4rem;font-size:1.3rem}.prow b{font-size:1.125rem}.prow .gap{flex:1}
 #profile{margin-top:1rem;display:grid;gap:.7rem}.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(3rem,1fr));gap:.4rem}.pick{border:2px solid transparent;border-radius:50%;padding:2px;background:none;cursor:pointer}.pick img{display:block;width:100%;border-radius:50%}.pick[aria-pressed=true]{border-color:var(--ink)}#profile label{font-size:.875rem;font-weight:650}
 .file{font-size:.875rem;font-weight:650;color:var(--ink);cursor:pointer;text-decoration:underline}.file input{position:absolute;opacity:0;width:1px;height:1px}
-.share{display:flex;align-items:center;gap:.8rem;border-top:1px solid var(--line);padding:.7rem 0}.share:first-of-type{border-top:0}.share>div{flex:1;min-width:0}.share b{display:block;overflow-wrap:anywhere}.share small{color:var(--muted);font-size:.8125rem}.share form{margin:0}
+.share{display:flex;align-items:center;gap:.8rem;border-top:1px solid var(--line);padding:.7rem 0}.share:first-of-type{border-top:0}.share>div{flex:1;min-width:0}.share b{display:block;overflow-wrap:anywhere}.share small{color:var(--muted);font-size:.8125rem}.share form{margin:0}.b2[hidden]{display:none}@media (max-width:559px){.sl{flex-wrap:wrap}.sl>div{flex-basis:100%}}
 .rowb{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.6rem}.rowb form{margin:0}.gone{font-size:.875rem;color:var(--ink2);line-height:1.45}.gone label{display:block;margin:.2rem 0 .6rem}
 </style></head><body class="frame w-study has-tabs">
 ${band({ signed: true, active: 'you', me: meOf(d), h1: 'you' })}
@@ -189,8 +192,8 @@ ${d.profile ? `<section class="box"><h2>profile</h2><div class="prow">${pfp(d.pr
 <input type="hidden" name="pic" id="pic" value=""><label for="pname">your name</label><input type="text" id="pname" name="name" value="${esc(d.profile.name)}" maxlength="30" required>
 <div class="rowb"><button class="b1 sm">save profile</button><button class="link" type="button" id="meCancel">cancel</button></div></form></section>` : ''}
 ${d.google ? '' : `<section class="box"><h2>your plan</h2><p>${planLine(d)}</p></section>`}
-<section class="box"><h2>shared links</h2>${shares.length ? shares.map((s) => `<div class="share"><div><b>${esc(s.title)}</b><small>${s.until ? `works until ${new Date(s.until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase()}` : 'no end date'}</small></div>
-<button class="b1 sm" type="button" data-copy="${esc(s.url)}">copy link</button><form method="post" action="/study">${hidden(u, 'unshare', s.sh, '/me')}<button class="link">stop sharing</button></form></div>`).join('\n') : '<p class="fine">none yet. to share a set, open the menu on it on your sets page.</p>'}</section>
+<section class="box"><h2>shared links</h2>${shares.length ? shares.map((s) => `<div class="share sl"><div><b>${esc(s.title)}</b><small>${s.until ? `works until ${new Date(s.until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase()}` : 'no end date'}${tally(s)}</small></div>
+<button class="b1 sm" type="button" data-copy="${esc(s.url)}">copy link</button><button class="b2 sm" type="button" data-send="${esc(s.url)}" data-title="${esc(s.title)}" data-n="${s.n}" hidden>send</button><form method="post" action="/study">${hidden(u, 'unshare', s.sh, '/me')}<button class="link">stop sharing</button></form></div>`).join('\n') : '<p class="fine">none yet. to share a set, open the menu on it on your sets page.</p>'}</section>
 <section class="box" id="connections"><h2>manage connections</h2>
 ${d.google ? '' : '<div class="share"><div><b>dimpy</b><small>texts you your study link and reminders</small></div></div>'}
 ${(d.apps || []).map((a) => `<div class="share"><div><b>${esc(a.name)}</b><small>${a.v >= 3 ? 'can read and add sets, change and remove their cards, share and publish them, set exam dates, and see and make crews' : a.v >= 2 ? 'can read and add sets, share and publish them, set exam dates, and see and make crews' : 'can read your sets and add cards. disconnect and connect it again for crews, sharing and the community'}. connected ${day(a.at)}, last used ${day(a.used)}</small></div><form method="post" action="/study">${hidden(u, 'disconnect', a.id, '/me')}<button class="link">disconnect</button></form></div>`).join('\n')}
@@ -207,9 +210,11 @@ ${tabs('you')}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script nonce="${nonce}">
 ${FRAME_JS}
+${SHARE_JS}
 // Account settings (src/studysync.js setPrefs): sort order and a hidden streak follow the student to any device.
 const PREFS=${data(d.prefs || {})},pref=(b)=>fetch('/prefs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},...b})}).catch(()=>{});
 const $=(x)=>document.getElementById(x);
+if(navigator.share)document.querySelectorAll('[data-send]').forEach((b)=>{b.hidden=false;b.onclick=()=>shareLink(b.dataset.send,shareText(b.dataset.title,Number(b.dataset.n)))});
 document.querySelectorAll('[data-copy]').forEach((b)=>{b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast('link copied')}catch(e){prompt('copy this link',b.dataset.copy)}}});
 if(PREFS.streakOff){$('streakOn').hidden=false;$('streakShow').onclick=()=>{pref({streakOff:false});$('streakOn').hidden=true;toast('streak shown on your sets')}}
 const prof=$('profile');if(prof){$('meBtn').onclick=()=>{prof.hidden=false;$('meBtn').hidden=true;$('pname').focus()};$('meCancel').onclick=()=>{prof.hidden=true;$('meBtn').hidden=false};
@@ -230,7 +235,7 @@ $('picFile').onchange=()=>{const f=$('picFile').files[0];if(!f)return;const img=
 // without signing up": "yup start building it"). The set is kept in this browser (dimpy-cards-<id>-d) and never sent;
 // /new/<id> studies it, /new?edit=<id> edits it, and the sets page adds it to their account once they sign in (guestUp).
 export function editorHtml(d, u, nonce = '', set = null, back = '', guest = null) {
-  return `${guest ? head('free flashcard maker, no sign-up · cramdeck', `<meta name="description" content="Make a flashcard set and study it right away, without an account. Type cards, paste a list from Quizlet, Knowt or Anki, or turn a PowerPoint or PDF into cards."><link rel="canonical" href="${esc(guest.origin)}/new">`) : head(set ? `edit ${set.title}` : 'new set')}
+  return `${guest ? head('free flashcard maker, no sign-up · cramdeck', `<meta name="description" content="Make a flashcard set and study it right away, without an account. Type cards, paste a list from Quizlet, Knowt or Anki, or turn a PowerPoint or PDF into cards."><link rel="canonical" href="${esc(guest.origin)}/new"><meta property="og:title" content="make a flashcard set"><meta property="og:description" content="type, paste or upload your notes and study right away. free, no sign-up."><meta property="og:site_name" content="Cramdeck"><meta property="og:url" content="${esc(guest.origin)}/new">${ogPic(guest.origin)}`) : head(set ? `edit ${set.title}` : 'new set')}
 <style>${UI_CSS}
 body.focus{background:var(--paper)}
 .fbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:.8rem;max-width:46rem;margin:0 auto;padding:max(.7rem,env(safe-area-inset-top)) 1.25rem .7rem;background:var(--paper)}
@@ -249,7 +254,7 @@ label.lbl{display:block;font-size:.875rem;font-weight:650;margin:0 0 .35rem}.tit
 .bar2{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;justify-content:space-between;margin-top:1rem}
 .add{border:2px dashed var(--ink);background:none;border-radius:.8rem;min-height:2.75rem;padding:0 1.1rem;color:var(--ink);font:inherit;font-weight:650;cursor:pointer}
 .file{font-size:.875rem;font-weight:650;color:var(--ink);cursor:pointer;text-decoration:underline}.file input{position:absolute;opacity:0;width:1px;height:1px}
-#pasteText{min-height:13rem}
+#pasteText{min-height:13rem}#quizlet{background:var(--soft);border-radius:1.1rem;padding:.9rem 1rem;margin:0 0 1rem;font-size:.875rem;line-height:1.45}#quizlet ol{margin:.35rem 0 0;padding-left:1.2rem}
 .drop{display:block;text-align:center;padding:2rem 1.1rem;cursor:pointer}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop.over,.drop:focus-within{background:var(--card)}
 #upStat{margin:.8rem 0 0;font-weight:650;font-size:.875rem}#note{margin:0 0 .8rem;font-size:.875rem;line-height:1.45}
 #left{margin-top:1.2rem;font-size:.875rem}#left summary{font-weight:650;cursor:pointer;min-height:2.75rem;display:flex;align-items:center}#left div div{display:flex;gap:.8rem;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:.5rem 0}#left span{min-width:0;overflow-wrap:anywhere;color:var(--ink2)}.sep{margin:.45rem 0 0;font-size:.875rem;color:var(--muted)}
@@ -265,7 +270,7 @@ ${guest ? '.guest{margin:0 0 1rem;line-height:1.45;color:var(--ink2)}.lost{displ
 <label class="lbl" for="title">set name</label><input type="text" class="title"${guest ? '' : ' name="title"'} id="title" placeholder="like bio ch 3" maxlength="80" required>
 <div class="seg" role="group" aria-label="how to add cards"><button type="button" id="toRows" aria-pressed="true">card by card</button><button type="button" id="toPaste" aria-pressed="false">paste a list</button><button type="button" id="toUp" aria-pressed="false">upload a file</button></div>
 <div id="rows"><p id="note" aria-live="polite" hidden></p><div class="cards" id="cardList"></div><div class="bar2"><button class="add" type="button" id="addCard">+ add card</button><button class="link" type="button" id="addChap">+ add chapter</button></div><details id="left" hidden><summary></summary><div></div></details></div>
-<div id="paste" hidden><label class="lbl" for="pasteText">one card a line</label><textarea id="pasteText" placeholder="term - definition. quizlet, knowt and anki exports work. a line like ## cells starts a chapter."></textarea><div id="prev" aria-live="polite"></div>
+<div id="paste" hidden><div id="quizlet" hidden><b>from quizlet</b><ol>${QUIZLET_STEPS}<li>paste it in the box below.</li></ol></div><label class="lbl" for="pasteText">one card a line</label><textarea id="pasteText" placeholder="term - definition. quizlet, knowt and anki exports work. a line like ## cells starts a chapter."></textarea><div id="prev" aria-live="polite"></div>
 </div>
 <div id="up" hidden>${guest ? '' : '<a class="tip" href="/connect" target="_blank" rel="noopener"><i aria-hidden="true">i</i><span><b>we recommend using your own ai to upload these for the best results.</b><small>connect claude or chatgpt</small></span></a>'}
 <label class="add drop" id="drop">choose a file<input type="file" id="file" accept=".pptx,.pdf,.docx,.xlsx,.odp,.odt,.ods,.txt,.md,.csv,.tsv,.html,.htm,.rtf,image/*"></label>
@@ -294,7 +299,7 @@ const fit=(t)=>{if(!CSS.supports('field-sizing','content')&&t.offsetParent){t.st
 function mode(m){for(const [id,b] of [['rows','toRows'],['paste','toPaste'],['up','toUp']]){$(id).hidden=id!==m;$(b).setAttribute('aria-pressed',String(id===m))}if(m==='paste')preview();else{count();list.querySelectorAll('textarea').forEach(fit)}}
 function count(){const n=Math.min(rowsNow().length,300);$('saveBtn').textContent=!$('rows').hidden&&n&&!$('note').hidden?'save '+n+' card'+(n===1?'':'s'):'save set'}
 // The paste preview: how many cards the list makes and the first three, before saving.
-function preview(){const t=$('pasteText').value,p=parse(t),lines=t.split(/\\r?\\n/).filter((l)=>l.trim()&&!/^#[a-z ]+:\\S|^##(\\s|$)/.test(l.trim())).length,skip=lines-p.length,box=$('prev');box.innerHTML='';if(!lines){$('saveBtn').textContent='save set';return}
+function preview(){const t=$('pasteText').value,p=parse(t),lines=t.split(/\\r?\\n/).filter((l)=>l.trim()&&!/^#[a-z ]+:\\S|^##(\\s|$)/.test(l.trim())).length,skip=Math.max(0,lines-p.length),box=$('prev');box.innerHTML='';if(!lines){$('saveBtn').textContent='save set';return}
 const b=document.createElement('b');b.textContent=p.length+' card'+(p.length===1?'':'s')+' found'+(skip?', '+skip+' line'+(skip===1?'':'s')+' skipped (no term and definition)':'')+(p.length>300?'. a set holds 300, so the first 300 are saved':'');box.append(b);
 const chs=new Set(p.map((c)=>c.chapter).filter(Boolean)).size;if(chs)b.textContent+=', in '+chs+' chapter'+(chs===1?'':'s');
 if(p.length){const g=document.createElement('div');g.className='pv';p.slice(0,3).forEach((c)=>{const x=document.createElement('span'),y=document.createElement('span');x.textContent=c.front;y.textContent=c.back;g.append(x,y)});box.append(g);if(p.length>3){const m=document.createElement('small');m.textContent='and '+(p.length-3)+' more';box.append(m)}}
@@ -347,7 +352,7 @@ location.replace('/new/'+id)}
 if(SET){$('what').textContent='edit set';$('shut').href='/new/'+EDIT}else for(const k of (()=>{try{return Object.keys(localStorage)}catch(e){return[]}})()){const id=(k.match(/^dimpy-cards-([0-9a-f]{12})-d$/)||[])[1],s=id&&kept(id);if(!s||!s.own)continue;
 const a=document.createElement('a'),t=document.createElement('span');a.className='chip';a.href='/new/'+id;t.textContent=s.title;a.append(t);$('mine').append(a);$('mine').hidden=false}` : ''}
 $('title').value=SET?SET.title:'';fill(SET&&SET.cards.length?SET.cards:[{},{},{}]);
-const Q=new URLSearchParams(location.search);if(Q.get('paste'))mode('paste');else if(Q.get('upload'))mode('up');(SET?list.querySelector('textarea'):$('title')).focus();
+const Q=new URLSearchParams(location.search);if(Q.get('paste'))mode('paste');else if(Q.get('upload'))mode('up');const quizlet=!SET&&Q.get('paste')==='quizlet';$('quizlet').hidden=!quizlet;(SET?list.querySelector('textarea'):$(quizlet?'pasteText':'title')).focus();
 </script>
 </body></html>`;
 }

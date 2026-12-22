@@ -111,6 +111,7 @@ export async function mergeGuest(env, b) {
   if (!/^([0-9a-f]{12}|[0-9a-f]{24})$/.test(src)) return { ok: false, why: 'bad' };
   const cards = cleanCards(b.cards), list = await listPages(env, 'cards');
   let id = (list.find((p) => p.id === src) || list.find((p) => p.src === src))?.id;
+  const added = !id;
   if (!id) {
     if (!cards.length) return { ok: false, why: 'bad' };
     if (list.length >= 40) return { ok: false, why: 'full' };
@@ -118,7 +119,7 @@ export async function mergeGuest(env, b) {
   }
   const have = (await getPage(env, 'cards', id))?.cards || [], prog = b.prog && typeof b.prog === 'object' ? b.prog : {};
   await syncProgress(env, id, cards.length ? remapCards(prog, cards, have) : prog, b.exam);
-  return { ok: true, id };
+  return { ok: true, id, added };
 }
 
 export const okTz =(t) => { try { return typeof t === 'string' && t.length < 64 && Boolean(new Intl.DateTimeFormat('en', { timeZone: t })); } catch { return false; } };

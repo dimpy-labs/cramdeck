@@ -2,6 +2,7 @@
 // the study page only with the owner's token, and deleting a set kills its links. Dimpy is faked behind the binding.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { world, A, B, signIn } from './fakes.mjs';
 
 // A Dimpy member with one set Dimpy made in a text, and their study link.
@@ -187,6 +188,10 @@ test('the front page, robots and sitemap for Google; signed in, the front page s
   assert.match(html, /href="\/dimpyonboarding"><svg class="dimpy"[^]*?<\/svg>log in with dimpy/);
   assert.match(html, /free and open source[^]*href="https:\/\/github\.com\/dimpy-labs\/cramdeck"/);
   assert.match(html, /href="https:\/\/github\.com\/dimpy-labs\/cramdeck"[^>]*>open source<\/a>/);
+  // What is free today, with its real limits and no promise about later.
+  const free = html.slice(html.indexOf('id="h-oss"'), html.indexOf('view on github'));
+  assert.match(free, /cost nothing today[^]*40 sets of up to 300 cards/);
+  assert.doesNotMatch(free, /unlimited|forever|always/);
   const back = await req('/', { headers: { cookie: '__Host-o=x' } });
   assert.equal(back.status, 303);
   assert.equal(back.headers.get('location'), '/study');
@@ -265,6 +270,7 @@ test('sharing a set: a link that lasts the time picked, stops when stopped, and 
   assert.equal((await post({ act: 'unshare', v: rec.sh })).status, 303);
   assert.equal((await req(path)).status, 404); // stopped
   assert.equal((await rows()).length, 0);
+  assert.match(await (await home('/study')).text(), /name="days" value="30" checked/); // preselected
   await post({ act: 'share', v: `cards:${id}`, days: '0' });
   const path2 = (await (await home('/me')).text()).match(/data-copy="https:\/\/cramdeck\.example(\/s\/[a-z0-9]{10})"/)[1];
   assert.equal((await rows())[0].until, 0);
@@ -272,6 +278,91 @@ test('sharing a set: a link that lasts the time picked, stops when stopped, and 
   await post({ act: 'delete', v: `cards:${id}` });
   assert.equal((await req(path2)).status, 404); // the set is gone, and so is the link
   assert.equal((await rows()).length, 0);
+});
+
+test('share in one press: the link as JSON, the same live link when pressed again, only from this site', async () => {
+  const { req, u, env, state, home, post: form } = await member(null);
+  await form('/study', { u, act: 'cards_new', v: '', title: 'Bio ch 3', text: 'mitochondria - the powerhouse of the cell' });
+  const id = JSON.parse(await state(A, 'cardss'))[0].id;
+  const press = (days, more = {}, v = `cards:${id}`) => req('/study', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', 'sec-fetch-site': 'same-origin', ...more }, body: new URLSearchParams({ u, act: 'share', v, days }) });
+  const { url } = await (await press('7')).json();
+  assert.match(url, /^https:\/\/cramdeck\.example\/s\/[a-z0-9]{10}$/); // the share link, with no token in it
+  assert.equal((await req(new URL(url).pathname)).status, 200);
+  assert.equal((await (await press('7')).json()).url, url);
+  assert.notEqual((await (await press('30')).json()).url, url);
+  const forever = (await (await press('0')).json()).url;
+  assert.equal((await (await press('0')).json()).url, forever);
+  assert.equal(JSON.parse(await state(A, 'shares')).length, 3);
+  // Stopped: the next press makes a new one.
+  await form('/study', { u, act: 'unshare', v: JSON.parse(await state(A, 'shares')).find((s) => url.endsWith(s.code)).sh });
+  assert.notEqual((await (await press('7')).json()).url, url);
+  assert.equal((await press('7', { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await press('7', {}, 'cards:' + '0'.repeat(24))).status, 404);
+  assert.match(await (await home('/me')).text(), /data-send="[^"]+" data-title="Bio ch 3" data-n="1" hidden/);
+});
+
+const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1';
+// A shared set, its owner, a second student, and a fetch that waits for what the Worker leaves for after the answer.
+async function sharedSet() {
+  const w = await world();
+  const tok = async (uid, name) => new URL((await w.fromDimpy('link', { uid, name })).url).searchParams.get('u');
+  const made = await w.fromDimpy('cards', { uid: A, title: 'Bio', cards: [{ front: 'atp', back: 'energy' }], name: 'Rae' });
+  const rae = `__Host-o=${await tok(A, 'Rae')}`, sam = `__Host-o=${await tok(B, 'Sam')}`;
+  await w.post('/study', { u: rae.slice(9), act: 'share', v: `cards:${made.id}`, days: '7' });
+  const code = w.env.INDEX.db.prepare('SELECT code FROM share_links').get().code;
+  const hit = async (path, { ua = PHONE, cookie, method, body } = {}) => {
+    const later = [];
+    const r = await w.worker.fetch(new Request(`https://cramdeck.example${path}`, { method, headers: { ...(ua ? { 'user-agent': ua } : {}), ...(cookie ? { cookie } : {}), ...(body ? { 'sec-fetch-site': 'same-origin' } : {}) }, body: body && JSON.stringify(body) }), w.env, { waitUntil: (p) => later.push(p) });
+    await Promise.all(later);
+    return r;
+  };
+  const save = (cookie, from = code) => hit('/merge', { method: 'POST', cookie, body: { src: made.id, from, title: 'Bio', cards: [{ front: 'atp', back: 'energy' }], prog: {} } });
+  const me = async () => (await hit('/me', { cookie: rae })).text();
+  return { w, made, rae, sam, code, hit, save, me };
+}
+
+test('a share link counts its opens and saves: not the owner, bots or a HEAD request, and a save once per copy', async () => {
+  const { w, rae, sam, code, hit, save, me } = await sharedSet();
+  const row = () => ({ ...w.env.INDEX.db.prepare('SELECT opens, saves FROM share_links').get() });
+  assert.doesNotMatch(await me(), /opened|saved \d/); // nothing at zero
+  await hit(`/s/${code}`, { cookie: rae });
+  await hit(`/s/${code}`, { method: 'HEAD' });
+  for (const ua of ['', 'facebookexternalhit/1.1 Facebot Twitterbot/1.0', 'WhatsApp/2.24', 'Mozilla/5.0 (compatible; Discordbot/2.0)', 'Slackbot-LinkExpanding 1.0', 'Mozilla/5.0 (Windows NT 6.1) SkypeUriPreview Preview/0.5', 'curl/8.9']) assert.equal((await hit(`/s/${code}`, { ua })).status, 200);
+  assert.deepEqual(row(), { opens: 0, saves: 0 });
+  await hit(`/s/${code}`);
+  assert.match(await me(), /<br>opened 1 time<\/small>/);
+  await hit(`/s/${code}`, { cookie: sam });
+  await hit(`/s/${code}`, { ua: 'Mozilla/5.0 (Linux; Android 14; CUBOT KINGKONG) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36' });
+  assert.deepEqual(row(), { opens: 3, saves: 0 });
+  assert.equal((await (await save(rae)).json()).ok, true); // the owner's own set
+  assert.equal((await (await save(sam, 'zzzzzzzzzz')).json()).ok, true); // no such link: saved, not counted
+  assert.deepEqual(row(), { opens: 3, saves: 0 });
+  const copy = JSON.parse(await w.state(B, 'cardss'))[0].id;
+  await w.post('/study', { u: sam.slice(9), act: 'delete', v: `cards:${copy}` });
+  await save(sam); await save(sam); // the second lands on the same copy
+  assert.deepEqual(row(), { opens: 3, saves: 1 });
+  assert.match(await me(), /<br>opened 3 times, saved 1 time<\/small>/);
+  // Nothing about who, and the totals go with the link.
+  assert.deepEqual(w.env.INDEX.db.prepare('SELECT * FROM share_links').columns().map((c) => c.name), ['code', 'owner', 'set_id', 'sh', 'until', 'opens', 'saves']);
+  await w.post('/study', { u: rae.slice(9), act: 'unshare', v: JSON.parse(await w.state(A, 'shares'))[0].sh });
+  assert.equal(row().opens, undefined);
+});
+
+test('a database without the count columns, or a count that hangs: links open, save, list and share as before', async () => {
+  const { w, made, rae, sam, code, hit, save, me } = await sharedSet();
+  for (const c of ['opens', 'saves']) w.env.INDEX.db.exec(`ALTER TABLE share_links DROP COLUMN ${c}`);
+  assert.equal((await hit(`/s/${code}`)).status, 200);
+  assert.equal((await (await save(sam)).json()).ok, true);
+  await w.post('/study', { u: rae.slice(9), act: 'share', v: `cards:${made.id}`, days: '1' });
+  assert.equal(((await me()).match(/data-copy="[^"]*\/s\//g) || []).length, 2);
+  // The two lines in index.sql bring an older table up to date.
+  for (const [, sql] of readFileSync(new URL('../index.sql', import.meta.url), 'utf8').matchAll(/^-- +(ALTER TABLE .*;)$/gm)) w.env.INDEX.db.exec(sql);
+  await hit(`/s/${code}`);
+  assert.match(await me(), /<br>opened 1 time<\/small>/);
+  const real = w.env.INDEX.prepare;
+  w.env.INDEX.prepare = (q) => (/^UPDATE share_links/.test(q) ? { bind: () => ({ run: () => new Promise(() => {}) }) } : real(q));
+  const r = await w.worker.fetch(new Request(`https://cramdeck.example/s/${code}`, { headers: { 'user-agent': PHONE } }), w.env, { waitUntil() {} });
+  assert.equal(r.status, 200); // the page never waits for the count
 });
 
 test('deleting a member from Dimpy wipes their account: sets, links and study page', async () => {

@@ -70,7 +70,9 @@ People outside the crew see none of it. If you text Dimpy, Dimpy may text you wh
 9 a.m. and 9 p.m. your time, and never if you have turned check-ins off.
 
 **Share links:** when you share a set, we keep a record of the link and when it ends, so it can stop working on time or
-when you stop it.
+when you stop it. We also count how many times a link is opened and how many times the set is saved from it, to show you
+on your "you" page and to see whether share links get used. These are totals only: we do not keep who opened a link or
+saved from it.
 
 **Cookies and your browser:** after you open your study page or a set from a link Dimpy sent you, Cramdeck keeps your
 study page token in one cookie on cramdeck.fyi for 30 days, so your sets keep opening on that browser. It is not used
@@ -81,10 +83,11 @@ request for 15 minutes so signing in brings you back to the question. Your
 browser also keeps your progress and, if you add
 Cramdeck to your home screen, copies of the pages you opened so they work offline.
 
-**Someone who opens your share link:** they study in their own browser, and their progress stays on their device. They can press the button to save it, which adds the set to their own Cramdeck account (once they are signed in) as their own copy, with their progress, and that copy stays after the link ends. Their progress is never added to your account or your numbers. We
+**Someone who opens your share link:** they study in their own browser, and their progress stays on their device. They can press the button to save it, which adds the set to their own Cramdeck account (once they are signed in) as their own copy, with their progress, and that copy stays after the link ends. Their progress is never added to your account or your numbers. Opening
+the link and saving the set each add one to that link's totals, with nothing about who they are. We
 do not collect anything else about them beyond a normal page request.
 
-We do not use analytics, ads or trackers on Cramdeck.
+Apart from the share link totals above, we do not use analytics, ads or trackers on Cramdeck.
 
 ## 3. How we use it
 
@@ -121,7 +124,7 @@ study page, your sets, share links and crews ask search engines not to list them
 | Your progress kept with your account | Deleted with its set or your account. The copy in your browser stays on your device until you log out, another account signs in there, or you clear it |
 | A set you make without an account | Only in the browser you made it in, until you delete it there, clear that browser's data or sign in, which moves it to your account (if your account already has 40 sets, it stays in that browser until there is room). Logging out, or a different account signing in on that browser, also deletes it. Some browsers clear it by themselves when you have not visited for a while |
 | The hours you studied in (for your streak) | The last 1,000 are kept; deleted with your account |
-| A share link | The end you picked, you stop sharing, or the set is deleted |
+| A share link and its totals | The end you picked, you stop sharing, or the set is deleted |
 | Your profile name and picture | You change them, or your account is deleted |
 | A published deck (with your name and picture) | You unpublish it, delete the set or delete your account |
 | Which accounts saved or reported a deck | The deck comes down |

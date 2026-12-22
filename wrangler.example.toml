@@ -47,6 +47,9 @@ PAUSED = "0"
 # Optional: get an email when a community deck is reported. Also uncomment [[send_email]] below.
 # REPORT_TO = "you@example.com"
 # REPORT_FROM = "reports@cramdeck.example.com"
+# Optional: decks these accounts publish say "published by Cramdeck" with the Cramdeck mark. Account ids (the owner
+# column of the library table), separated by commas:
+# OFFICIAL_UIDS = "REPLACE_WITH_ACCOUNT_ID"
 # Option 1 (recommended): Clerk sign-in (email, Google, Apple, passkeys).
 # Paste your Clerk Publishable Key (pk_test_... or pk_live_...):
 # CLERK_PUBLISHABLE_KEY = "REPLACE_WITH_YOUR_CLERK_PUBLISHABLE_KEY"
@@ -56,6 +59,8 @@ PAUSED = "0"
 # CRAMDECK_GOOGLE_CLIENT_ID = "REPLACE_WITH_YOUR_GOOGLE_CLIENT_ID"
 # Uncomment to enable Teach It Back (requires ANTHROPIC_API_KEY secret):
 # TEACH_BACK = "on"
+# Optional: the community deck (its 12 character id) that "try a deck first" opens. Unset or not up: the most saved one.
+# TRY_DECK = "0123456789ab"
 
 # Required secrets (set via `npx wrangler secret put NAME` or `--secrets-file` on first deploy).
 [secrets]

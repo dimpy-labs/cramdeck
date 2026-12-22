@@ -5,6 +5,7 @@
 // src/apps.js.
 import { hmac, sameText } from './crypto.js';
 import { ACCESS_SECONDS } from './apps.js';
+import { SHARE_DEFAULT_DAYS } from './cards.js';
 
 const MODERN = ['2026-07-28'];
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
@@ -32,7 +33,7 @@ export const TOOLS = [
   tool('edit_cards', 'Change flashcards in a set', "Change cards the student already has: name each card by its position in get_set and send only what changes (front, back or chapter). A new front starts that card's study progress over; a new back or chapter keeps it. If any position is wrong, nothing changes. Only when the student asks.", { set_id: setId, changes: { type: 'array', items: change, minItems: 1, maxItems: 300 } }, ['set_id', 'changes'], replaces),
   tool('delete_cards', 'Remove flashcards from a set', "Remove cards from a set the student already has, by position in get_set. The cards after them move up, so call get_set again before the next change. Their study progress goes with them. A set keeps at least one card, and no tool deletes a set. Only when the student asks.", { set_id: setId, positions: { type: 'array', items: position, minItems: 1, maxItems: 300 } }, ['set_id', 'positions'], replaces),
   tool('set_exam_date', 'Set an exam date', 'Set the exam date of one set, so Cramdeck paces the study days up to it.', { set_id: setId, date }, ['set_id', 'date'], replaces),
-  tool('share_set', 'Make a share link', 'A link that lets anyone who has it study this set without an account. Only when the student asks.', { set_id: setId, days: { type: 'integer', enum: [1, 7, 30, 0], description: 'How many days the link works; 0 for no end. 7 if left out.' } }, ['set_id'], { readOnlyHint: false, openWorldHint: true }),
+  tool('share_set', 'Make a share link', 'A link that lets anyone who has it study this set without an account. Only when the student asks.', { set_id: setId, days: { type: 'integer', enum: [1, 7, 30, 0], description: 'How many days the link works; 0 for no end. ' + SHARE_DEFAULT_DAYS + ' if left out.' } }, ['set_id'], { readOnlyHint: false, openWorldHint: true }),
   tool('stop_sharing', 'Stop sharing a set', 'Every share link of this set stops working.', { set_id: setId }, ['set_id'], { readOnlyHint: false, destructiveHint: true, openWorldHint: true }),
   tool('publish_set', 'Publish a set to the community', 'Put a copy of the set in the public community, where anyone and search engines can see it with the student\'s display name and picture. Needs 3 cards. Only when the student asks to publish.', { set_id: setId, subject: { type: 'string', maxLength: 40, description: 'Like biology or bio 101.' } }, ['set_id'], { readOnlyHint: false, destructiveHint: true, openWorldHint: true }),
   tool('unpublish_set', 'Take a set out of the community', 'Remove the public copy of a set. The set stays.', { set_id: setId }, ['set_id'], { readOnlyHint: false, destructiveHint: true, openWorldHint: true }),

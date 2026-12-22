@@ -1,7 +1,7 @@
 // The pages someone sees before logging in: the landing page (cramdeck.fyi), "log in with dimpy", and the 404 page.
 // Built on the one page frame (src/frame.js), makeover spec 7.1, 7.2 and 7.20 (Ethan, 2026-11-24: "Yes, recommended picks").
 import { PAGE_CSS, MASCOT, DIMPY_LOGO, MASCOT_CSS, CRAM_CSS } from './cards.js';
-import { FOOT_CSS, FRAME_CSS, foot, esc, band } from './frame.js';
+import { FOOT_CSS, FRAME_CSS, FLIP_CSS, foot, esc, band, ogPic } from './frame.js';
 
 const DIMPY = DIMPY_LOGO.replace('role="img" aria-label="Dimpy"', 'aria-hidden="true"');
 const GITHUB_I = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.27-.01-1.18-.02-2.14-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>';
@@ -64,10 +64,12 @@ ${form}
 // form ({ action, fields, label, alt: { href, label } }): the button posts that form instead (the sign in confirm from a
 // texted link, a log out to try again), with alt as a second pill for the way out. primary: 'alt' makes alt the main
 // button, first, and the form's button the second pill (the switch page: staying is the safe choice).
+// go: { href, label } makes the main button a link instead of a form (a study link that ended: sign in).
 export function notFoundHtml(title, body, signed = false, form = null) {
   const alt = form?.primary === 'alt';
   const altA = form?.alt ? `<a class="${alt ? 'go' : 'b2'}" href="${esc(form.alt.href)}">${esc(form.alt.label)}</a>` : '';
-  const act = form
+  const act = form?.go ? `<div class="acts"><a class="go" href="${esc(form.go.href)}">${esc(form.go.label)}</a>${altA}</div>`
+    : form
     ? `<div class="acts">${alt ? altA : ''}<form method="post" action="${esc(form.action)}">${Object.entries(form.fields || {}).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button class="${alt ? 'b2' : 'go'}" type="submit">${esc(form.label)}</button></form>${alt ? '' : altA}</div>`
     : `<a class="go" href="${signed ? '/study' : '/'}">${signed ? 'go to your sets' : 'back to cramdeck'}</a>`;
   return `<!doctype html>
@@ -89,6 +91,10 @@ ${FOOT_CSS}
 ${act}</div>${foot()}</main></body></html>`;
 }
 
+// How a set leaves Quizlet, from its help page (checked 2026-12-22 through web search, the page refuses scripts):
+// https://help.quizlet.com/hc/en-us/articles/360034345672-Exporting-your-sets. The editor shows the same steps.
+export const QUIZLET_STEPS = '<li>on quizlet.com, open <b>your library</b> and pick a set you made.</li><li>open the <b>more</b> menu and choose <b>export</b>.</li><li>leave the settings as they are and press <b>copy text</b>.</li>';
+
 // The front door of the Cramdeck address (spec 7.1): what it is, and "log in with dimpy", which is a text to Dimpy. Dimpy texts
 // back their own study link, so there are no passwords and no separate sign-in database. decks: up to 3 real published
 // community decks for the strip (none: the strip is left out).
@@ -96,10 +102,12 @@ export function landingHtml(env, decks = []) {
   const base = env.PUBLIC_URL ? esc(env.PUBLIC_URL.replace(/\/$/, '')) : '';
   const strip = decks.length ? `<section class="lsec" aria-labelledby="h-comm"><div class="sech"><h2 id="h-comm">decks other students made</h2><a class="more" href="/community">see them all</a></div>
 <div class="cds">${decks.slice(0, 3).map((d) => `<a class="cd" href="/community/${esc(d.id)}"><b>${esc(d.title)}</b>${d.subject ? `<span class="subj">${esc(d.subject)}</span>` : ''}<span class="meta">${Number(d.n) || 0} cards${d.saves ? ` · saved ${Number(d.saves)}×` : ''}</span></a>`).join('')}</div></section>` : '';
+  // "try a deck first" opens on a card: env.TRY_DECK (src/index.js passes it only while that deck is up), else the top deck.
+  const tryId = env.TRY_DECK || decks[0]?.id, tryHref = tryId ? `/community/study.${esc(tryId)}?m=flashcards` : '/community';
   return `<!doctype html>
 <html lang="en"><head>${META}
 <title>cramdeck, by dimpy labs</title>${THEME}
-<meta name="description" content="free, open-source flashcards with learn, match and practice tests, spaced review, exam readiness and math that looks right. from dimpy labs.">${base ? `<link rel="canonical" href="${base}/"><meta property="og:url" content="${base}/">` : ''}${ICON}<meta property="og:title" content="cramdeck"><meta property="og:description" content="flashcards, learn, match and practice tests."><meta property="og:site_name" content="Cramdeck">
+<meta name="description" content="free, open-source flashcards with learn, match and practice tests, spaced review, exam readiness and math that looks right. from dimpy labs.">${base ? `<link rel="canonical" href="${base}/"><meta property="og:url" content="${base}/">` : ''}${ICON}<meta property="og:title" content="cramdeck"><meta property="og:description" content="flashcards, learn, match and practice tests."><meta property="og:site_name" content="Cramdeck">${base ? ogPic(base) : ''}
 <style>${PAGE_CSS}
 ${CRAM_CSS}
 ${MASCOT_CSS}
@@ -115,14 +123,8 @@ ${GOOGLE_CSS}
 .btn.dark{background:var(--btn);color:var(--btn-ink)}.btn .dimpy{width:1.7rem;height:1.7rem;margin:0;border-radius:.45rem}
 .try{display:flex;align-items:center;justify-content:center;min-height:2.75rem;font-weight:650;font-size:1rem;color:var(--ink);text-decoration:underline;text-underline-offset:.2em}
 .show{display:grid;gap:.9rem}
-.deck{position:relative;display:block;height:13.5rem;perspective:1000px;cursor:pointer}
-.deck input{position:absolute;opacity:0;width:100%;height:100%;inset:0;margin:0;cursor:pointer;z-index:3}
-.deck:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:6px;border-radius:1.4rem}
-.flip{position:absolute;inset:0;z-index:1;transition:transform .45s;transform-style:preserve-3d}.deck input:checked~.flip{transform:rotateY(180deg)}
+${FLIP_CSS}
 @media (hover:hover){.deck:hover .flip{transform:rotateY(180deg)}}
-.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-items:center;text-align:center;padding:1.4rem;border-radius:1.4rem;background:var(--card);border:2px solid var(--ink);font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.6rem;letter-spacing:-.02em}
-.face.b{transform:rotateY(180deg);font-family:Instrument,system-ui,sans-serif;font-weight:500;font-size:1.125rem;letter-spacing:0}
-.face small,.face em{position:absolute;font-family:Instrument,system-ui,sans-serif;font-weight:500;font-size:.8125rem;letter-spacing:0;color:var(--muted);font-style:normal}.face small{top:.85rem;left:1.1rem}.face em{bottom:.85rem;right:1.1rem}
 .chips{display:flex;gap:.45rem;flex-wrap:wrap}.chips span{border:1.5px solid var(--line2);border-radius:99px;padding:.4rem .9rem;font-size:.875rem;font-weight:600}.chips span:first-child{border-color:var(--ink);background:var(--hl-soft)}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}.tile2{background:var(--soft);border-radius:1.1rem;padding:1rem;font-size:.875rem;line-height:1.35}
 .tile2 b{display:block;font-family:Fraunces,Georgia,serif;font-size:2rem;line-height:1.05;font-weight:600;letter-spacing:-.02em;margin:0 0 .15rem}.tile2 span{color:var(--muted)}
@@ -136,6 +138,8 @@ ${GOOGLE_CSS}
 .lsec p{margin:0 0 .6rem;max-width:40rem}
 .grp{background:var(--soft);border-radius:1.1rem;padding:1.25rem}.grp h2{margin-bottom:.5rem}.grp p{margin:0}
 .oss{display:grid;gap:1rem;align-items:center}.ossb{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;justify-self:start;min-height:2.75rem;padding:0 1.25rem;border:2px solid var(--ink);border-radius:99px;background:var(--card);color:var(--ink);font-weight:650;font-size:.9375rem;text-decoration:none;white-space:nowrap}.ossb:hover{background:var(--hl-soft)}.ossb svg{width:1.1rem;height:1.1rem;flex:none}
+.oss .chips{margin:.85rem 0}.oss .chips span:first-child{border-color:var(--line2);background:none}
+.qz{display:grid;gap:1rem}.qz ol{margin:0 0 1.1rem;padding-left:1.3rem;display:grid;gap:.5rem;line-height:1.5}.qz .grp p{margin-top:.9rem;font-size:.875rem}@media (min-width:860px){.qz{grid-template-columns:1fr 1fr;gap:2.5rem;align-items:start}.qz .btn{display:inline-flex}}
 .cds{display:grid;gap:.75rem}
 .cd{display:grid;gap:.4rem;align-content:start;background:var(--card);border:1.5px solid var(--line2);border-radius:1.1rem;padding:1rem;text-decoration:none;color:var(--ink)}.cd:hover{border-color:var(--ink)}
 .cd b{font-family:Fraunces,Georgia,serif;font-size:1.25rem;line-height:1.2;font-weight:600;overflow-wrap:anywhere}
@@ -151,18 +155,20 @@ ${GOOGLE_CSS}
 <section class="hg"><div>
 <h1 class="hero">know it by exam day.</h1>
 <p class="lede">add your cards and your exam date. cramdeck tells you what to study each day, so the night before is a review, not a cram.</p>
-<div class="cta"><a class="btn dark" href="/new">make a set</a><a class="try" href="/community">try a deck first</a>${env.CLERK_ON ? '<p class="fine nosign"><b>no sign-up needed to start.</b> <a href="/signin/clerk">sign up free</a> to keep your sets on every device.</p>' : `${Boolean(env.DIMPY) || !env.GOOGLE_ON ? `<a class="btn dark" href="/dimpyonboarding">${DIMPY}log in with dimpy</a>` : ''}${env.GOOGLE_ON ? `<a class="gbtn" href="/signin/google">${GOOGLE_G}continue with google</a>` : ''}`}</div>
+<div class="cta"><a class="btn dark" href="/new">make a set</a><a class="try" href="${tryHref}">try a deck first</a>${env.CLERK_ON ? '<p class="fine nosign"><b>no sign-up needed to start.</b> <a href="/signin/clerk">sign up free</a> to keep your sets on every device.</p>' : `${Boolean(env.DIMPY) || !env.GOOGLE_ON ? `<a class="btn dark" href="/dimpyonboarding">${DIMPY}log in with dimpy</a>` : ''}${env.GOOGLE_ON ? `<a class="gbtn" href="/signin/google">${GOOGLE_G}continue with google</a>` : ''}`}</div>
 </div>
 <div class="show" aria-label="what a set looks like">
-<label class="deck"><input type="checkbox" aria-label="flip the card"><div class="flip"><div class="face"><small>bio 101, ch 3</small>mitochondria<em>tap to flip</em></div><div class="face b"><small>bio 101, ch 3</small>the powerhouse of the cell<em>4 of 32</em></div></div></label>
+<label class="deck fcard"><input type="checkbox" aria-label="flip the card"><div class="flip"><div class="face"><small>bio 101, ch 3</small>mitochondria<em>tap to flip</em></div><div class="face b"><small>bio 101, ch 3</small>the powerhouse of the cell<em>4 of 32</em></div></div></label>
 <div class="chips"><span>flashcards</span><span>learn</span><span>match</span><span>test</span></div>
 <div class="tiles"><div class="tile2"><b>8 due</b><span>today, about 3 minutes</span></div><div class="tile2"><b>72% ready</b><div class="bar"><i></i></div><span>exam thursday. crunch mode starts monday</span></div></div>
 </div></section>
 <section class="lsec" aria-labelledby="h-how"><h2 id="h-how">how it works</h2><div class="steps"><div><i>1</i><b>make a set</b><span>type it, paste it from your notes, or bring it over from quizlet, knowt or anki.</span></div>
 <div><i>2</i><b>study a little each day</b><span>flashcards, learn, match and practice tests. what you miss comes back first.</span></div>
 <div><i>3</i><b>walk in ready</b><span>see how ready you are before the exam. the last 3 days go to your weakest cards.</span></div></div></section>
+<section class="lsec qz" aria-labelledby="h-quizlet"><div><h2 id="h-quizlet">bring your quizlet set</h2><p>copy your cards out of quizlet and paste them here. no sign-up needed, and pasting sends nothing to us.</p><p>quizlet only exports sets you made yourself, and only on its website. pictures don't come along. a set here holds up to 300 cards.</p></div>
+<div class="grp"><ol>${QUIZLET_STEPS}</ol><a class="btn dark" href="/new?paste=quizlet">paste your set</a><p>text exports from knowt and anki paste in the same way. anki deck files (.apkg) don't.</p></div></section>
 <section class="lsec" aria-labelledby="h-crew"><div class="grp"><h2 id="h-crew">study with your class</h2><p>make a crew, share your decks and set one exam date for everyone.</p></div></section>
 ${strip}
-<section class="lsec" aria-labelledby="h-oss"><div class="grp oss"><div><h2 id="h-oss">free and open source</h2><p>making sets, studying and crews cost nothing. no ads, no trackers. the code is on github under the mit license.</p></div><a class="ossb" href="https://github.com/dimpy-labs/cramdeck" rel="noopener">${GITHUB_I}view on github</a></div></section>
+<section class="lsec" aria-labelledby="h-oss"><div class="grp oss"><div><h2 id="h-oss">free and open source</h2><p>these cost nothing today, with no daily study limit and no card or payment details asked for.</p><div class="chips"><span>making sets</span><span>flashcards</span><span>learn</span><span>match</span><span>practice tests</span><span>spaced review</span><span>exam plan</span><span>crews</span><span>sharing</span><span>paste from quizlet, knowt or anki</span></div><p>an account holds 40 sets of up to 300 cards. no ads, no trackers. the code is on github under the mit license.</p></div><a class="ossb" href="https://github.com/dimpy-labs/cramdeck" rel="noopener">${GITHUB_I}view on github</a></div></section>
 </div>${foot()}</main></body></html>`;
 }
