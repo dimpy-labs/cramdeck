@@ -66,19 +66,50 @@ get an email with its link and the number of reports, never who reported it. Do 
 
 **Crews, if you join one:** a crew is a private study group or class. Its members see each other's display name and
 picture, the decks members add to it (a copy of the set's cards as they were when added) and the crew's exam date. A member who connects an AI app lets that app see all of this too.
-People outside the crew see none of it. If you text Dimpy, Dimpy may text you when someone adds a deck to your crew: once a day at most, between
+People outside the crew see none of it. The crew's maker can make a new invite link, which stops the old link and code.
+Until then, someone who left or was removed can join again with the old one. If you text Dimpy, Dimpy may text you when someone adds a deck to your crew: once a day at most, between
 9 a.m. and 9 p.m. your time, and never if you have turned check-ins off.
 
+**A crew's chapters, if its maker lists them:** the maker can type the names of the exam's chapters. Every member sees the
+list and, for each chapter, that no one is making it yet, the display name of the member who said they will, or the deck that
+fills it and who added it. We keep the names, their order, your account's id on a chapter while you are making it, the id of the
+deck in it, and a count of how often that chapter changed hands or was filled, which only tells an old page from a new one. We do not keep
+or show when you took a chapter. Your id comes off when you give it back, someone takes it over, you add your set, you leave or are removed, or
+you delete your account. A set you add for a chapter is a crew deck like any other. When you press add, your browser
+keeps what you typed in that tab until the crew's page loads again there, so a list we turn down is not lost. As with the crew's goal, Cloudflare counts these presses by the minute
+for each account, as a limit, and we do not store that. A connected AI app is not shown the chapters.
+
 **A crew's shared goal, if its maker sets one:** the maker can pick a number of cards for the crew to clear together. Every
-member sees the goal and one total for the whole crew. No one, the maker included, is shown how much any one member added. While
-the goal is open and you study a deck on the crew's own page for it, your browser tells us how many cards you just got right,
-not which ones, and we add that number to the crew's total. So that no one can run the total up, we also keep how many cards you
+member sees the goal and one total for the whole crew. No one, the maker included, is shown how much any one member added. The maker
+can have the goal start again every Monday (midnight UTC). For that we keep which week the total belongs to and how many weeks the
+crew reached the goal, a number every member sees. The first time anyone opens their crews, that crew or one of its decks, or has cards
+counted, in a new week, the total goes back to 0. While
+the goal is open (a weekly goal stays open after it is reached) and you study a crew's deck on the crew's own pages, your browser tells us how many cards you just got right,
+and we add that number to the crew's total. So that no one can run the total up, we also keep how many cards you
 got right today in each of the crew's decks, with your account's id. A day here runs from midnight to midnight UTC. We delete
-that daily count the first time anyone opens a crew's page or has cards counted after the day ends, and sooner if you
-leave or are removed, delete your account, or the goal or the crew ends. If you leave, are removed or delete your account before the goal is
-reached, what you added that day comes off the total. What you added on earlier days, or to a goal already reached, stays in it as
-part of one number that does not say who added it. Your browser remembers which cards it already counted that day, and that
+that daily count the first time anyone opens their crews, a crew or a crew's deck, or has cards counted, after the day ends, and sooner if you
+leave or are removed, delete your account, or the goal or the crew ends. If you leave, are removed or delete your account, what you added
+that day comes off the total, except that a goal already reached never drops below its target. What stays, and what you added on
+earlier days, is part of one number that does not say who added it. Your browser remembers which cards it already counted that day, and that
 list is not sent to us. Cloudflare also counts these sends by the minute for each account, as a limit, and we do not store that.
+
+**Covered and tough cards in a crew:** when you study a crew's deck on the crew's own pages, with or without a goal, your browser
+also tells us which of its cards you got right and which you missed. Every member sees which part of each deck the crew has
+covered: the cards at least one member has got right. We keep that by crew, deck and card, with nothing that says who got a card
+right. So that the crew can go over what several members find hard, we also keep which cards you missed and the day you last
+missed each, with your account's id. We delete a miss once you get that card right on the crew's pages (in a game or a live round, in a later one). When three or more
+members have missed the same card, and the crew has five or more members, members can study it in a round called "tough for this crew".
+No one, the maker included, is shown who missed a card or how many did, but in a small crew people may guess, and someone who joins with several accounts could work it out. Studying your own copy of a deck, or anything outside a crew, sends none of this.
+
+**A live round, if you open your crew's "play together" page:** everyone in the crew who has that page open sees the display
+names of the others who do. While a round is on we keep, with your account's id, the question on your screen, the order your
+next cards come in and which cards you got right and missed, so a lost connection loses nothing, and one copy of the deck for the round.
+Everyone in the round sees one total for all of you. No one is shown how much any one person added, and you are not shown your own
+number either. If you play alone, though, the total is your own number, and with two of you each can work out the other's. When the round ends we delete all of that. If the crew has a shared goal, how many different cards you got right in the
+round is added to its total and to your daily count described above. The cards you got right and missed also count for the crew's
+covered and tough cards, in the same way as when you study alone. What is left (the crew's id, the titles of its decks and how the last
+round ended) is deleted 10 minutes after the last person closes the page. If you leave the crew, are removed or delete
+your account, your connection to the round is closed and what it kept for you is deleted. Logging out closes the connection too.
 
 **Share links:** when you share a set, we keep a record of the link and when it ends, so it can stop working on time or
 when you stop it. We also count how many times a link is opened and how many times the set is saved from it, to show you
@@ -157,8 +188,13 @@ study page, your sets, share links (with or without an account) and crews ask se
 | A published deck (with your name and picture) | You unpublish it, delete the set or delete your account |
 | Which accounts saved or reported a deck | The deck comes down |
 | Your crew membership and the decks you added to a crew | You leave or are removed, the crew ends, you delete the set (its crew copies go), or you delete your account (crews you made end) |
-| A crew's shared goal and its total | The crew's maker ends the goal, or the crew ends |
-| How many cards you got right today in each of a crew's decks, while it has a goal | The first time anyone opens a crew's page or has cards counted after that day ends (midnight UTC), or sooner if you leave or are removed, the goal or the crew ends, or you delete your account |
+| A crew's chapter list | The maker takes a chapter out, or the crew ends |
+| That you are making a chapter | You give it back, someone takes it over, you add your set, you leave or are removed, the maker takes the chapter out, the crew ends, or you delete your account |
+| A crew's shared goal, its total and how many weeks it was reached | The crew's maker ends the goal, or the crew ends. The total of a weekly goal also goes back to 0 each week, the first time anyone opens their crews, that crew or one of its decks, or has cards counted, after Monday starts (midnight UTC) |
+| How many cards you got right today in each of a crew's decks, while it has a goal | The first time anyone opens their crews, a crew or a crew's deck, or has cards counted, after that day ends (midnight UTC), or sooner if you leave or are removed, the goal or the crew ends, or you delete your account |
+| Which cards of a crew's decks are covered (not who got them right) | The card is changed or taken out of the deck, the deck leaves the crew, or the crew ends |
+| Which cards you missed in a crew's decks, and the day | You get the card right on the crew's pages, the card is changed or taken out, the deck leaves the crew, you leave or are removed, the crew ends, or you delete your account. Also after 30 days, the first time anyone opens a crew's page or answers cards in a crew after that, and once the crew's exam date has passed, the first time anyone opens that crew's page or answers its cards after that |
+| Your questions and which cards you got right or missed in a live round, and the round's copy of the deck | The round ends (3 minutes after it starts, or sooner when the bar is full), or, for what is yours, sooner if you leave or are removed or delete your account. The rest of the round's page: 10 minutes after the last person closes it, or when the crew ends |
 | The sign-in cookie | 30 days, or until you log out. Logging out on one browser ends your Cramdeck sign-in on all of them |
 | The sign-out cookie | 5 minutes, or until your browser has signed out of Clerk |
 | The crew invite cookie | 1 day, or until you log in and are back at the invite |
@@ -174,8 +210,9 @@ study page, your sets, share links (with or without an account) and crews ask se
 - **Delete a set:** on your study page. Its progress and share links go with it.
 - **Publish or unpublish:** on your study page, set by set. Unpublishing takes the deck out of the community at once.
   Copies other students already saved stay in their accounts.
-- **Crews:** leave any crew on its page. The crew's maker can remove members,
-  take decks out, set, change or end the crew's shared goal, or end the crew.
+- **Crews:** leave any crew on its page. The cards you missed in it are deleted then. Close a live round's page to leave the round. Take a chapter, give it back, or take over one that has no deck yet. The crew's maker can remove members,
+  take decks out, add chapters and take them out, make a new invite link (the old link and code stop working at once), set, change or end the crew's shared
+  goal, have it start again every Monday, or end the crew.
 - **Change your name or picture:** "edit profile" on your study page. Your published decks show the change at once.
 - **Stop a share link:** on your study page, under "shared links". It stops working at once.
 - **Stop a link you made without an account:** in the browser that made it, press share on the set and then "stop sharing", or

@@ -356,7 +356,7 @@ test('a database without the count columns, or a count that hangs: links open, s
   await w.post('/study', { u: rae.slice(9), act: 'share', v: `cards:${made.id}`, days: '1' });
   assert.equal(((await me()).match(/data-copy="[^"]*\/s\//g) || []).length, 2);
   // The two lines in index.sql bring an older table up to date.
-  for (const [, sql] of readFileSync(new URL('../index.sql', import.meta.url), 'utf8').matchAll(/^-- +(ALTER TABLE .*;)$/gm)) w.env.INDEX.db.exec(sql);
+  for (const [, sql] of readFileSync(new URL('../index.sql', import.meta.url), 'utf8').matchAll(/^-- +(ALTER TABLE share_links .*;)$/gm)) w.env.INDEX.db.exec(sql);
   await hit(`/s/${code}`);
   assert.match(await me(), /<br>opened 1 time<\/small>/);
   const real = w.env.INDEX.prepare;

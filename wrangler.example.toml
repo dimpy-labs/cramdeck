@@ -17,10 +17,17 @@ invocation_logs = false
 [[durable_objects.bindings]]
 name = "ACCOUNT"
 class_name = "Account"
+# One per crew that plays together, for its live round (src/crew-live.js). Wiped 10 minutes after the last person goes.
+[[durable_objects.bindings]]
+name = "ROUND"
+class_name = "CrewRound"
 
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Account"]
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["CrewRound"]
 
 # Community library and crews (index.sql).
 [[d1_databases]]

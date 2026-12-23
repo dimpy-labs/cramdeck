@@ -14,6 +14,7 @@ import { syncProgress, mergeGuest, remapProgress, studyLine, studyStats, studyNu
 import { teachBack } from './teach.js';
 import { listApps, dropApp, newCode, newTokens, useApp } from './apps.js';
 import { dimpy } from './dimpy.js';
+import { roundCheck } from './crew-live.js';
 
 const SCHEMA = 'CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);';
 const TZ = 'America/New_York';
@@ -76,7 +77,9 @@ export class Account {
 
   async wipe(env) {
     // Their public decks and crews go first. If that fails the account stays, so deleting it again can finish the job.
-    if (env.USER_ID) { try { await dropLibrary(env, env.USER_ID); await env.INDEX?.prepare('DELETE FROM share_links WHERE owner = ?').bind(env.USER_ID).run(); } catch { console.error('library cleanup failed'); return false; } }
+    let crews = [];
+    if (env.USER_ID) { try { crews = ((await env.INDEX?.prepare('SELECT crew FROM crew_members WHERE uid = ?').bind(env.USER_ID).all())?.results || []).map((c) => c.crew); await dropLibrary(env, env.USER_ID); await env.INDEX?.prepare('DELETE FROM share_links WHERE owner = ?').bind(env.USER_ID).run(); } catch { console.error('library cleanup failed'); return false; } }
+    await roundCheck(this.env, ...crews); // out of any live round they are in
     await this.ctx.storage.deleteAll();
     this.ctx.storage.sql.exec(SCHEMA); // an empty table, so this same object still answers (with nothing) after
     return true;

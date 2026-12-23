@@ -14,8 +14,11 @@ import { IMPORTER_JS } from './importer.js';
 import { mcpRoute, MCP_COOKIE, dropReturn } from './mcp.js';
 import { makeGuest, updateGuest, stopGuest, readGuest, reportGuest } from './guestshare.js';
 import { search, subjects, listed, getDeck, countSave, countStudied, trends, report, tellReport, cleanName, HIDE_AT } from './library.js';
-import { myCrews, isMember, getCrew, crewByCode, crewPage, makeCrew, joinCrew, addDeck, getDeck as crewDeck, removeDeck, setExam, getGoal, setGoal, endGoal, countCards, leave, removeMember, endCrew } from './crews.js';
+import { myCrews, isMember, getCrew, crewByCode, crewPage, makeCrew, joinCrew, addDeck, getDeck as crewDeck, removeDeck, setExam, newCode, getGoal, setGoal, endGoal, countCards, leave, removeMember, endCrew } from './crews.js';
+import { getChapters, chapterAct, chaptersHtml, CHAPTERS_CSS } from './crew-chapters.js';
+import { report as reportCards, cardSlots, toughCards, TOUGH_SEND, CARD_SEND } from './crew-cards.js';
 import { crewsHtml, crewHtml, crewJoinHtml, crewNewHtml } from './crewshtml.js';
+import { liveHtml, liveHeaders, liveSocket, liveButton, roundCheck, roundLogout } from './crew-live.js';
 import { communityHtml, deckHtml, deckHeaders, COMMUNITY_HEADERS, INDEXED_HEADERS } from './community.js';
 import { connectHtml } from './connect.js';
 import { GUIDES, guidesHtml, guideHtml } from './guides.js';
@@ -25,6 +28,7 @@ import { legalHtml, addressHtml, addressToken, addressOk } from './legal.js';
 import { dimpy } from './dimpy.js';
 
 export { Account } from './account.js';
+export { CrewRound } from './crew-live.js';
 
 // One op on one account's object. Returns its answer, or null. strict (log out, PR2 N2): an error, a non-2xx or an
 // answer that is not JSON throws instead, so a null can only be the account refusing the key.
@@ -152,6 +156,7 @@ export default {
     // The kill switch: nothing comes in.
     if (env.PAUSED === '1') return new Response('paused', { status: 503 });
     const r = (await route(req, env, url, ctx)) || new Response('Not found', { status: 404 });
+    if (r.webSocket) return r; // a live round's socket goes through as it is
     // Every answer: https only from now on, and no guessing at a file's type.
     const out = new Response(r.body, r);
     out.headers.set('strict-transport-security', 'max-age=31536000');
@@ -409,10 +414,22 @@ async function route(req, env, url, ctx) {
     }
     return new Response('Not allowed', { status: 405 });
   }
+  // A crew's live round (src/crew-live.js): its page, and the socket under /ws. Members only, like the crew's own page.
+  const lm = get && env.INDEX && env.ROUND && url.pathname.match(/^\/crews\/([0-9a-f]{12})\/live(\/ws)?$/);
+  if (lm) {
+    const [uid, key] = cookieOf(req, OWN) ? await live(env, cookieOf(req, OWN)) : [], ws = Boolean(lm[2]), bad = (status) => new Response(null, { status, headers: { 'cache-control': 'no-store' } });
+    if (!uid) return ws ? bad(403) : go('/dimpyonboarding');
+    if (ws && await tooMany(env, req, false, uid)) return bad(429);
+    if (!(await isMember(env.INDEX, lm[1], uid))) return ws ? bad(403) : gone('Not here', 'Only members can open a crew. Ask someone in it for the invite link.');
+    if (ws) return liveSocket(req, env, lm[1], uid);
+    const n = nonce();
+    return new Response(liveHtml({ crew: await getCrew(env.INDEX, lm[1]), origin, nonce: n, prof: (await op(env, uid, { op: 'me', key }))?.profile }), { headers: liveHeaders(n, origin) });
+  }
   // Crews (src/crews.js): a signed-in student's own crews, making and joining one, a crew's page and its forms, and a
   // deck to study. Only members open a crew. The invite link shows the crew and a join button. A deck's /count takes how
-  // many of its cards the member just got right, for the crew's goal.
-  const cm = url.pathname.match(/^\/crews(?:\/(new)|\/join\/([A-Za-z]{6})|\/([0-9a-f]{12})(?:\/study\.([0-9a-f]{12})(\/count)?)?)?$/);
+  // many of its cards the member just got right, for the crew's goal, and which they got right and missed
+  // (src/crew-cards.js). /tough is a round of the cards several members missed.
+  const cm = url.pathname.match(/^\/crews(?:\/(new)|\/join\/([A-Za-z]{6})|\/([0-9a-f]{12})(?:\/study\.([0-9a-f]{12})(\/count)?|\/(tough)(\/count)?)?)?$/);
   if (cm && env.INDEX && (get || req.method === 'POST')) {
     const db = env.INDEX;
     const signed = cookieOf(req, OWN);
@@ -426,44 +443,54 @@ async function route(req, env, url, ctx) {
       if (await isMember(db, crew.id, uid)) return go(`/crews/${crew.id}`);
       return new Response(crewJoinHtml(crew, { signed: true, members, origin, prof: (await meOf()).profile }), { headers: COMMUNITY_HEADERS });
     }
-    if (cm[5]) {
+    if (cm[5] || cm[7]) {
       const say = (status) => new Response(null, { status, headers: { 'cache-control': 'no-store' } });
       if (get) return say(405);
       if (!uid || !sameSite(req, env)) return say(403);
       if (await tooMany(env, req, false, uid)) return say(429);
-      let n = 0;
-      try { n = JSON.parse(await readCapped(req, 100))?.n; } catch { n = 0; }
-      await countCards(db, cm[3], uid, cm[4], n);
+      let b = null;
+      try { b = JSON.parse(await readCapped(req, 8000)); } catch { b = null; }
+      const decks = cm[5] ? [{ ...b, deck: cm[4] }] : (Array.isArray(b?.decks) ? b.decks : []).filter((d) => /^[0-9a-f]{12}$/.test(d?.deck)).slice(0, TOUGH_SEND);
+      for (const d of decks) await countCards(db, cm[3], uid, d.deck, d.n);
+      // The goal never waits on the rest: when only this part fails, 202 asks the page to send the card numbers again.
+      let left = CARD_SEND;
+      const some = (l) => { const r = Array.isArray(l) ? l.slice(0, left) : []; left -= r.length; return r; };
+      try { for (const d of decks) await reportCards(db, { crew: cm[3], uid, deck: d.deck, at: d.at, ok: some(d.ok), miss: some(d.miss) }); } catch { console.error('crew cards failed'); return say(202); }
       return say(204);
     }
     if (!uid) return go('/dimpyonboarding');
     if (cm[1]) return new Response(crewNewHtml({ why: url.searchParams.get('why') || '', prof: (await meOf()).profile }), { headers: COMMUNITY_HEADERS });
     if (req.method === 'POST' && !sameSite(req, env)) return new Response('Not allowed', { status: 403 });
-    const f = req.method === 'POST' ? new URLSearchParams((await req.text()).slice(0, 4000)) : null;
+    const f = req.method === 'POST' ? new URLSearchParams((await readCapped(req, 40000)) || '') : null; // 30 chapter names of 80 letters fit in any alphabet
     if (!cm[3]) {
-      if (!f) return new Response(crewsHtml({ crews: await myCrews(db, uid), why: url.searchParams.get('why') || '', prof: (await meOf()).profile }), { headers: COMMUNITY_HEADERS });
+      if (!f) return new Response(crewsHtml({ crews: await myCrews(db, uid), why: url.searchParams.get('why') || '', code: (url.searchParams.get('code') || '').slice(0, 8), prof: (await meOf()).profile }), { headers: COMMUNITY_HEADERS });
       const me = { uid, ...(await meOf()).profile };
       if (f.get('act') === 'make') {
         const r = await makeCrew(db, me, f.get('name'));
         if (r.id && f.get('exam')) await setExam(db, r.id, uid, f.get('exam'));
-        return go(r.id ? `/crews/${r.id}` : `/crews/new?why=${r.why}`);
+        return go(r.id ? `/crews/${r.id}?tab=invite` : `/crews/new?why=${r.why}`);
       }
       const r = await joinCrew(db, me, f.get('code'));
-      return go(r.id ? `/crews/${r.id}` : `/crews?why=${r.why}`);
+      return go(r.id ? `/crews/${r.id}` : `/crews?why=${r.why}&code=${String(f.get('code') || '').replace(/[^A-Za-z]/g, '').slice(0, 8)}#join`);
     }
     const id = cm[3];
     if (!(await isMember(db, id, uid))) return gone('Not here', 'Only members can open a crew. Ask someone in it for the invite link.');
-    if (!f && cm[4]) {
-      const [crew, deck] = [await getCrew(db, id), await crewDeck(db, id, cm[4])];
+    if (!f && (cm[4] || cm[6])) {
+      const [crew, deck] = [await getCrew(db, id), cm[4] ? await crewDeck(db, id, cm[4]) : { title: 'tough for this crew', ...await toughCards(db, id) }];
       if (!deck) return gone('Not here', 'This deck was taken out of the crew.');
+      if (!deck.cards.length) return go(`/crews/${id}`); // the last tough card was cleared meanwhile
       const n = nonce(), goal = await getGoal(db, id);
-      return new Response(cardsHtml({ title: deck.title, cards: deck.cards, who: uid, ...(goal && goal.done < goal.target ? { count: 1 } : {}), ...(crew.exam ? { exam: crew.exam } : {}), nav: { signed: true, me: (await meOf()).profile, back: { href: `/crews/${id}`, label: crew.name } } }, n), { headers: pageHeaders(n) });
+      return new Response(cardsHtml({ title: deck.title, cards: deck.cards, who: uid, ...(cm[4] ? { crewAt: deck.at } : { crewSrc: deck.src, sid: `tough-${id}` }), ...(goal && (goal.weekly || goal.done < goal.target) ? { count: 1 } : {}), ...(crew.exam ? { exam: crew.exam } : {}), nav: { signed: true, me: (await meOf()).profile, back: { href: `/crews/${id}`, label: crew.name } } }, n), { headers: pageHeaders(n) });
     }
     if (!f) {
-      const data = await crewPage(db, id);
-      return new Response(crewHtml(data, { me: uid, mySets: (await meOf()).sets, link: `${origin}/crews/join/${data.crew.code}`, why: url.searchParams.get('why') || '', prof: (await meOf()).profile }), { headers: COMMUNITY_HEADERS });
+      const data = await crewPage(db, id), n = nonce(), slots = {}, link = `${origin}/crews/join/${data.crew.code}`, mySets = (await meOf()).sets;
+      slots.acts = await liveButton(env, id, data.decks);
+      await cardSlots(db, data, slots);
+      slots.chapters = chaptersHtml(await getChapters(db, id, uid), { crew: data.crew, owner: data.crew.owner === uid, sets: mySets, link, q: url.searchParams, nonce: n }); slots.css = `${slots.css || ''}${CHAPTERS_CSS}`;
+      return new Response(crewHtml(data, { me: uid, slots, mySets, link, why: url.searchParams.get('why') || '', tab: url.searchParams.get('tab') || '', nonce: n, prof: (await meOf()).profile }), { headers: pageHeaders(n) });
     }
     const act = f.get('act'), crew = await getCrew(db, id);
+    if (/^chap_/.test(act || '')) return go(await chapterAct(db, { crew: id, uid, f, slow: () => tooMany(env, req, false, uid), load: (set) => op(env, uid, { op: 'page', id: set, key }), tell: (title) => tellCrew(env, id, uid, title) }));
     if (act === 'add_deck') {
       const set = await op(env, uid, { op: 'page', id: String(f.get('set') || ''), key });
       const r = await addDeck(db, id, uid, String(f.get('set') || ''), set);
@@ -475,15 +502,20 @@ async function route(req, env, url, ctx) {
       if (!deck) return gone('Not here', 'This deck was taken out of the crew.');
       const r = await op(env, uid, { op: 'act', key, act: 'cards_new', copy: true, v: '', title: deck.title, cards: JSON.stringify(deck.cards), exam: crew.exam || '' });
       if (!r?.ok) return gone('Could not save', r?.why === 'full' ? 'You have 40 sets. Delete one, then save again.' : 'Try saving this deck again.', 409);
-      return go('/study');
+      return go('/study?why=saved');
     }
     if (act === 'remove_deck') await removeDeck(db, id, uid, String(f.get('deck') || ''));
-    if (act === 'exam') await setExam(db, id, uid, f.get('exam'));
-    if (act === 'goal') { const r = await setGoal(db, id, uid, f.get('goal')); if (r.why) return go(`/crews/${id}?why=${r.why}`); }
+    if (act === 'exam') { await setExam(db, id, uid, f.get('exam')); return go(`/crews/${id}?tab=invite`); }
+    if (act === 'new_link') {
+      if (await tooMany(env, req, false, uid)) return go(`/crews/${id}?why=slow&tab=invite`);
+      await newCode(db, id, uid, f.get('old'));
+      return go(`/crews/${id}?tab=invite`);
+    }
+    if (act === 'goal') { const r = await setGoal(db, id, uid, f.get('goal'), f.get('weekly') === '1'); if (r.why) return go(`/crews/${id}?why=${r.why}`); }
     if (act === 'goal_end' && f.get('sure') === 'yes') await endGoal(db, id, uid);
-    if (act === 'remove') await removeMember(db, id, uid, f.get('n'));
-    if (act === 'leave') { await leave(db, id, uid); return go('/crews'); }
-    if (act === 'end' && f.get('sure') === 'yes') { await endCrew(db, id, uid); return go('/crews'); }
+    if (act === 'remove') { await removeMember(db, id, uid, f.get('at')); await roundCheck(env, id); return go(`/crews/${id}?tab=members`); }
+    if (act === 'leave') { await leave(db, id, uid); await roundCheck(env, id); return go('/crews'); }
+    if (act === 'end' && f.get('sure') === 'yes') { await endCrew(db, id, uid); await roundCheck(env, id); return go('/crews'); }
     return go(`/crews/${id}`);
   }
   // Log out (security review 2026-12-01, PR2-H1 and M1): a POST from this site only. The account gets a new study key,
@@ -494,10 +526,13 @@ async function route(req, env, url, ctx) {
   if (req.method === 'POST' && url.pathname === '/logout') {
     if (!sameSite(req, env)) return new Response('Not allowed', { status: 403 });
     const [uid, key] = await who(env, cookieOf(req, OWN));
-    try { if (uid) await op(env, uid, { op: 'logout', key }, true); } catch {
+    let out = null;
+    try { if (uid) out = await op(env, uid, { op: 'logout', key }, true); } catch {
       console.error('logout: key not changed');
       return gone('Log out did not finish', 'You are still signed in. Try again.', 503, { action: '/logout', fields: {}, label: 'try again', alt: { href: '/study', label: 'go to your sets' } });
     }
+    // An old cookie logs nobody out, so it closes no live round either.
+    if (out?.ok) await roundLogout(env, uid).catch(() => console.error('live round: logout failed'));
     return leaveTo(dropOwn, 'out');
   }
   // The sign in confirm (PR2 N1): the only place a texted token becomes the cookie. A POST from this site only, so
@@ -579,7 +614,7 @@ async function route(req, env, url, ctx) {
       // The one-press share (src/frame.js SHARE_JS) asks for the link as JSON; the form alone goes on to /me.
       if (f.get('act') === 'share' && req.headers.get('accept') === 'application/json') return Response.json({ url: r?.url || null }, { status: r?.url ? 200 : 404, headers: { 'cache-control': 'no-store' } });
       const back = f.get('back'), why = r?.ok === false && /^[a-z]{1,12}$/.test(r.why || '') ? r.why : '';
-      const to = /^\/(cards\/[\w.-]{1,160}|set\/[0-9a-f]{8}|me)$/.test(back || '') ? back : '/study';
+      const to = /^\/(cards\/[\w.-]{1,160}|set\/[0-9a-f]{8}|me)$/.test(back || '') || (!why && /^\/crews\/[0-9a-f]{12}$/.test(back || '')) ? back : '/study';
       return go(why ? `${to}${to.includes('?') ? '&' : '?'}why=${why}` : to);
     }
     // From a link (?u=), or the sign-in cookie on this browser. An expired cookie is cleared and they land on the front page.
@@ -616,7 +651,7 @@ async function route(req, env, url, ctx) {
     if (url.pathname === '/study/new' && (d.sets || []).length >= 40) return go('/study?why=full');
     const back = url.searchParams.get('back');
     if (url.pathname === '/me' && d.shares?.length) { const c = await shareCounts(env.INDEX, uid); d.shares = d.shares.map((s) => ({ ...s, ...c[s.sh] })); }
-    const html = url.pathname === '/me' ? meHtml(d, u, n) : url.pathname === '/study' ? studyHomeHtml(d, u, n) : editorHtml(d, u, n, set, /^\/(cards\/[\w.-]{1,160}|set\/[0-9a-f]{8})$/.test(back || '') ? back : '');
+    const html = url.pathname === '/me' ? meHtml(d, u, n) : url.pathname === '/study' ? studyHomeHtml(d, u, n) : editorHtml(d, u, n, set, /^\/(cards\/[\w.-]{1,160}|set\/[0-9a-f]{8}|crews\/[0-9a-f]{12})$/.test(back || '') ? back : '');
     return new Response(html, { headers: { ...editorHeaders(n, /^\/study\/(new|edit)/.test(url.pathname)), 'set-cookie': ownCookie(u) } });
   }
   return null;

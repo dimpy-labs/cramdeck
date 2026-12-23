@@ -54,7 +54,7 @@ test('a shared, published or crew link says what it is; a private set, its own l
   const deck = env.INDEX.db.prepare('SELECT id FROM library').get().id;
   for (const p of [`/community/${deck}`, `/community/study.${deck}`]) shows(await (await req(p)).text(), title, line);
 
-  const crew = (await post('/crews', { act: 'make', name: 'Bio <crew>' })).headers.get('location');
+  const crew = (await post('/crews', { act: 'make', name: 'Bio <crew>' })).headers.get('location').split('?')[0];
   await post(crew, { act: 'add_deck', set: id });
   const row = env.INDEX.db.prepare('SELECT code FROM crews').get(), cd = env.INDEX.db.prepare('SELECT id FROM crew_decks').get().id;
   const join = await req(`/crews/join/${row.code}`), jh = await join.text();

@@ -43,8 +43,8 @@ test('sort order and a hidden streak are account settings', async () => {
 test('a crew invite opened before logging in comes back to its join button at the first sets page after', async () => {
   const w = await world();
   const [rae, sam] = [await account(w, A, 'Rae'), await account(w, B, 'Sam')];
-  const id = (await rae.post('/crews', { act: 'make', name: 'Bio 101' })).headers.get('location').split('/').pop();
-  const code = (await (await rae.get(`/crews/${id}`)).text()).match(/<span class="go code">([A-Z]{6})<\/span>/)[1];
+  const id = (await rae.post('/crews', { act: 'make', name: 'Bio 101' })).headers.get('location').split('?')[0].split('/').pop();
+  const code = (await (await rae.get(`/crews/${id}`)).text()).match(/<span class="code">([A-Z]{6})<\/span>/)[1];
   const out = await w.req(`/crews/join/${code}`);
   assert.match(out.headers.get('set-cookie'), new RegExp(`^__Host-join=${code}; Path=/; Max-Age=86400; Secure; HttpOnly`));
   const invite = await out.text();

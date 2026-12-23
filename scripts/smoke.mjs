@@ -44,8 +44,8 @@ await form('/study', { u: rae, act: 'cards_new', v: '', title: 'Chem basics', ca
 const raeHome = await (await w.req('/study', { headers: { cookie: `__Host-o=${rae}` } })).text();
 const bioId = raeHome.match(/data-more="([0-9a-f]{24})" aria-label="more for Bio cells"/)[1];
 await form('/study', { u: rae, act: 'publish', v: bioId, subject: 'bio 101' }, rae);
-const crew = (await form('/crews', { act: 'make', name: 'Smoke crew' }, rae)).headers.get('location');
-const code = (await (await w.req(crew, { headers: { cookie: `__Host-o=${rae}` } })).text()).match(/<span class="go code">([A-Z]{6})</)[1];
+const crew = (await form('/crews', { act: 'make', name: 'Smoke crew' }, rae)).headers.get('location').split('?')[0];
+const code = (await (await w.req(crew, { headers: { cookie: `__Host-o=${rae}` } })).text()).match(/<span class="code">([A-Z]{6})</)[1];
 await form('/crews', { act: 'join', code }, sam);
 
 

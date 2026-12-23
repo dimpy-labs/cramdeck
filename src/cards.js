@@ -8,6 +8,7 @@ import { VENDOR } from './vendor.js';
 import { band, tabs, foot, FOOT_CSS, FRAME_CSS, FRAME_JS, SHARE_JS, PFP_CSS, ogPic } from './frame.js';
 import { FSRS_JS } from './fsrs.js';
 import { GAMES_CSS, GAMES_JS } from './games.js';
+import { deckRows } from './crew-cards.js';
 
 // "<uid>.<id>.<sig>": the same shape as the calendar feed link (src/ics.js), signed per kind of page.
 export const pageLink = async (env, uid, kind, id) => `${env.PUBLIC_URL}/${kind}/${uid}.${id}.${(await hmac(env.STATE_KEY, `page:${kind}:${uid}:${id}`)).slice(0, 32)}`;
@@ -105,6 +106,8 @@ export async function listPages(env, kind) {
 export async function getPage(env, kind, id) {
   try { return JSON.parse((await getState(env, `${kind}:${id}`)) || 'null'); } catch { return null; }
 }
+// A set's copies in crews, with what those crews had covered and missed in them (src/crew-cards.js).
+const dropCopies = (env, id) => env.INDEX?.batch([...deckRows(env.INDEX, 'owner = ? AND set_id = ?', env.USER_ID, id), env.INDEX.prepare('DELETE FROM crew_decks WHERE owner = ? AND set_id = ?').bind(env.USER_ID, id)]);
 export async function putPage(env, kind, data, id = newId()) {
   await setState(env, `${kind}:${id}`, JSON.stringify(data));
   const l = (await listPages(env, kind)).filter((p) => p.id !== id);
@@ -112,7 +115,7 @@ export async function putPage(env, kind, data, id = newId()) {
   for (const p of keep.slice(40)) {
     await env.DB.prepare('DELETE FROM state WHERE key IN (?, ?)').bind(`${kind}:${p.id}`, `prog:${p.id}`).run();
     if (kind === 'cards') await env.INDEX?.prepare('DELETE FROM library WHERE owner = ? AND set_id = ?').bind(env.USER_ID, p.id).run();
-    if (kind === 'cards') await env.INDEX?.prepare('DELETE FROM crew_decks WHERE owner = ? AND set_id = ?').bind(env.USER_ID, p.id).run();
+    if (kind === 'cards') await dropCopies(env, p.id);
   }
   await setState(env, `${kind}s`, JSON.stringify(keep.slice(0, 40)));
   return id;
@@ -124,7 +127,7 @@ export async function dropPage(env, kind, id) {
   // Published to the community (src/library.js): it comes down with the set.
   if (kind === 'cards' && env.INDEX) {
     await env.INDEX.prepare('DELETE FROM library WHERE owner = ? AND set_id = ?').bind(env.USER_ID, id).run();
-    await env.INDEX.prepare('DELETE FROM crew_decks WHERE owner = ? AND set_id = ?').bind(env.USER_ID, id).run();
+    await dropCopies(env, id);
     await env.INDEX.batch([env.INDEX.prepare('DELETE FROM library_saves WHERE id NOT IN (SELECT id FROM library)'), env.INDEX.prepare('DELETE FROM library_reports WHERE id NOT IN (SELECT id FROM library)')]);
   }
   await setState(env, `${kind}s`, JSON.stringify((await listPages(env, kind)).filter((p) => p.id !== id)));
@@ -494,16 +497,30 @@ const keep=(was,r,g,k=1,cap=0)=>{const o={...r,g,log:[...((was&&was.log)||[]),ca
 const unkeep=(was,t)=>({...(was||{}),log:[...((was&&was.log)||[]),[t,0]].slice(-LOGN)});
 const pushU=(U,e)=>{U.push(e);if(U.length>10)U.shift()};
 const due=(n)=>{const s=S[n];return!s||!s.due||s.due<=Date.now()};
-function spaced(n,ok){const was=S[n]||{},g=ok?3:1;S[n]=keep(was,capIvl(review(was.s?was:null,g,Date.now())),g,0,capDays());save();pace();if(ok)crewCount(n)}
+function spaced(n,ok){const was=S[n]||{},g=ok?3:1;S[n]=keep(was,capIvl(review(was.s?was:null,g,Date.now())),g,0,capDays());if(!ok)crewOut(n,false);save();pace();if(ok)crewCount(n)}
 // A crew's shared goal: card n was just right. Only on a crew's deck while its goal is open (D.count). Each card counts
 // once a day (UTC, as on the server), remembered on this device, and only how many goes up, 3 seconds later or when
 // the page is left. A send that fails goes with the next one, and nothing here can stop or slow studying.
-let ccN=0,ccT=0;
-function crewCount(n){if(!D.count)return;try{const day=new Date().toISOString().slice(0,10),k=K+'-crew';let c=JSON.parse(localStorage.getItem(k)||'null');if(!c||c.day!==day)c={day,n:[]};
-if(c.n.includes(n))return;c.n.push(n);localStorage.setItem(k,JSON.stringify(c));ccN++;if(!ccT)ccT=setTimeout(crewSend,3e3)}catch(e){}}
-function crewSend(){clearTimeout(ccT);ccT=0;const n=Math.min(ccN,50);if(!n)return;ccN-=n;const back=()=>{ccN+=n};
-fetch(location.pathname+'/count',{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({n})}).then((r)=>{if(r.status===429||r.status>=500)back()}).catch(back)}
-if(D.count)document.addEventListener('visibilitychange',()=>{if(document.hidden)crewSend()});
+// A round of tough cards has cards of several decks (D.crewSrc: each card's deck, that deck's version and its number
+// there). They count under their own deck, on the same list of the day, so a card never counts twice.
+let ccN={},ccT=0,ccAt=0;const crewSrc=(n)=>D.crewSrc?D.crewSrc[n]:['',D.crewAt,n],crewArm=(ms)=>{const at=Date.now()+ms;if(ccT&&ccAt<=at)return;clearTimeout(ccT);ccAt=at;ccT=setTimeout(crewSend,ms)};
+function crewCount(n,u){crewOut(n,true,u);if(!D.count)return;try{const [deck,,x]=crewSrc(n),day=new Date().toISOString().slice(0,10),k=(deck?'dimpy-cards-'+deck:K)+'-crew';let c=JSON.parse(localStorage.getItem(k)||'null');if(!c||c.day!==day)c={day,n:[]};
+if(c.n.includes(x))return;c.n.push(x);localStorage.setItem(k,JSON.stringify(c));ccN[deck]=(ccN[deck]||0)+1;crewArm(3e3)}catch(e){}}
+// Which cards were right and missed, on every deck of a crew, goal or not (src/crew-cards.js). Right is what counts for
+// the goal, and a first-try pair in match. Missed is what each mode says was missed. In Review hard is neither, and a grade
+// waits (u, its undo entry) for as long as it can be undone, or until the page is left. One send at a time, oldest first,
+// so a miss can never arrive after the right answer that followed it.
+let coQ=[],coBusy=false;
+function crewOut(n,ok,u){if(!D.crewAt&&!D.crewSrc)return;const was=coQ.filter((e)=>e.n===n).pop();if(was&&was.ok===ok&&!was.u&&!u)return;coQ.push({n,ok,u});crewArm(1e4)}
+function crewSend(){clearTimeout(ccT);ccT=0;coQ=coQ.filter((e)=>!e.u||!e.u.off);const by={},of=(d,at)=>by[d]||(Object.keys(by).length<10?by[d]={deck:d,at,n:0,ok:[],miss:[]}:null);
+for(const d in ccN)if(ccN[d]){const g=of(d);if(g)g.n=Math.min(ccN[d],50)}
+const out=coBusy?[]:coQ.filter((e)=>!e.u||document.hidden||!U.includes(e.u)).slice(0,50).filter((e)=>{const [d,at,x]=crewSrc(e.n),g=of(d,at);if(!g)return false;g.at=at;g.miss=g.miss.filter((y)=>y!==x);if(!e.ok)g.miss.push(x);else if(!g.ok.includes(x))g.ok.push(x);return true});
+const all=Object.values(by);if(!all.length){if(coQ.length&&!coBusy)crewArm(1e4);return}
+all.forEach((g)=>{ccN[g.deck]=(ccN[g.deck]||0)-g.n});coQ=coQ.filter((e)=>!out.includes(e));if(out.length)coBusy=true;
+const back=()=>{all.forEach((g)=>{ccN[g.deck]+=g.n});again()},again=()=>{coQ=out.concat(coQ)},g=all[0];
+fetch(location.pathname+'/count',{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify(D.crewSrc?{decks:all}:out.length?{n:g.n,at:g.at,ok:g.ok,miss:g.miss}:{n:g.n})})
+.then((r)=>{if(out.length)coBusy=false;if(r.status===429||r.status>=500)back();else{if(r.status===202)again();else if(coQ.length)document.hidden?crewSend():crewArm(1e4)}}).catch(()=>{if(out.length)coBusy=false;back()})}
+if(D.count||D.crewAt||D.crewSrc)document.addEventListener('visibilitychange',()=>{if(document.hidden)crewSend()});
 // The exam date: the student's own pick on this device, else the one exam mode set for this set.
 const examDate=()=>localStorage.getItem(K+'-exam')||D.exam||'';
 // Days are calendar days on this device's clock, starting at midnight, as on the study page (src/studysync.js).
@@ -626,7 +643,7 @@ shown=Boolean(flipped);$('showRow').hidden=shown;$('grades').hidden=!shown;if(sh
 function reveal(){if(shown||cur<0||performance.now()<lockT)return;shown=true;$('card').classList.add('on');$('back').removeAttribute('aria-hidden');$('showRow').hidden=true;$('grades').hidden=false;$('grades').focus({preventScroll:true});say('answer shown. '+answer(cur))}
 function rate(g){if(!shown||cur<0||performance.now()<lockT)return;const n=cur,was=S[n]?JSON.parse(JSON.stringify(S[n])):null,now=Date.now(),r=capIvl(sched(was,g,now));S[n]=keep(was,r,g,1,capDays());
 try{save()}catch(e){if(was)S[n]=was;else delete S[n];say("couldn't save that grade.");return toast("couldn't save that grade.",6000,'try again',()=>rate(g))}
-pushU(U,{n,was,t:now,g,s:r.s});if(g>2)crewCount(n);cnt[g]++;doneN++;lockT=performance.now()+250;pace();rvUi();toast('graded '+GN[g]+'.',6000,'undo',undo);rvShow();
+const e={n,was,t:now,g,s:r.s};pushU(U,e);if(g>2)crewCount(n,e);else if(g===1)crewOut(n,false,e);cnt[g]++;doneN++;lockT=performance.now()+250;pace();rvUi();toast('graded '+GN[g]+'.',6000,'undo',undo);rvShow();
 say(GN[g]+'. '+(g===1?'back in ':'next in ')+ivSay(r.due-now)+'. '+(cur<0?$('dh').textContent:($('pos').textContent==='last card'?'last card. ':'card '+$('pos').textContent+'. ')+ask(cur)))}
 // Undo (the top bar, the toast or Z), up to the last 10 grades: the card goes back to exactly what it was, flipped, to
 // grade again, and its review is marked undone so no sync brings it back. Refused if the card changed since (another
@@ -636,7 +653,7 @@ function undo(){if(!rv)return;const e=U.pop();rvUi();if(!e)return;let L=S[e.n];t
 if(!S[e.n]||S[e.n].last!==e.t||S[e.n].s!==e.s||!L||L.last!==e.t){say("can't undo. that card changed.");return toast("can't undo. that card changed.",4000)}
 const was=S[e.n],marks=(was.log||[]).filter((x)=>x[1]===0),u=unkeep(e.was,e.t);u.log=[...u.log.filter((x)=>!marks.some((y)=>y[0]===x[0])),...marks].sort((a,b)=>a[0]-b[0]).slice(-LOGN);S[e.n]=u;
 try{save()}catch(x){S[e.n]=was;U.push(e);rvUi();say("couldn't undo that.");return toast("couldn't undo that.",6000,'try again',undo)}
-cnt[e.g]--;doneN--;parked=false;pace();rvUi();toast('undone. grade it again.',4000);rvShow(e.n,true);say('undone. card '+$('pos').textContent+' is back.')}
+e.off=true;cnt[e.g]--;doneN--;parked=false;pace();rvUi();toast('undone. grade it again.',4000);rvShow(e.n,true);say('undone. card '+$('pos').textContent+' is back.')}
 // The end of a review: "almost done." while cards in a step wait to come back, else what is next, the session's grades and readiness.
 function rvEnd(){const now=Date.now();$('study').style.display='none';sb(false);$('done').style.display='block';$('done').classList.add('rvd');cheer(false);$('missedList').innerHTML='';$('pos').textContent='';
 if(stepL(true).length||stepL(false).length){parked=true;return rvWait()}parked=false;
@@ -744,15 +761,18 @@ if(wrong.length){const again=document.createElement('button');again.type='button
 const fresh=document.createElement('button');fresh.type='button';fresh.textContent='new test';fresh.onclick=()=>test();r2.append(fresh);const nm=nextOf(),nb=document.createElement('button');nb.type='button';nb.textContent='next: '+NAMES[nm];nb.onclick=()=>setMode(nm);r2.append(nb);sc.append(r2);f.prepend(sc);
 $('bar').style.width=Math.round(100*right/qs.length)+'%';window.scrollTo(0,0)}}
 // Match: up to 6 pairs on a grid, tap one then its partner; a wrong pair adds a second. Best time kept on this device.
-let mt=0,pen=0,firstTile=null,left=0,timer=null;
+let mt=0,pen=0,firstTile=null,left=0,timer=null,mMiss=new Set();
 function match(){['study','done'].forEach((x)=>$(x).style.display='none');$('grid').hidden=false;$('grid').innerHTML='';clearInterval(timer);
-const set=shuffle(pool().slice()).slice(0,6);left=set.length;pen=0;firstTile=null;
-const tiles=shuffle(set.flatMap((n)=>[[n,D.cards[n].front,D.cards[n].fh],[n,D.cards[n].back,D.cards[n].bh]]));
-tiles.forEach(([n,t,h])=>{const b=document.createElement('button');b.className='tile';put(b,t,h);b.dataset.n=n;b.onclick=()=>tap(b);$('grid').append(b)});
+const set=shuffle(pool().slice()).slice(0,6);left=set.length;pen=0;firstTile=null;mMiss=new Set();
+const tiles=shuffle(set.flatMap((n)=>[[n,D.cards[n].front,D.cards[n].fh,'back'],[n,D.cards[n].back,D.cards[n].bh,'front']]));
+tiles.forEach(([n,t,h,other])=>{const b=document.createElement('button');b.className='tile';put(b,t,h);b.dataset.n=n;b.dataset.other=other;b.onclick=()=>tap(b);$('grid').append(b)});
 const best=Number(localStorage.getItem(K+'-best'))||0;$('cl').textContent=best?'best '+(best/10).toFixed(1)+'s':'';$('ck').textContent=left+' pair'+(left===1?'':'s');$('bar').style.width='0%';
 $('pos').textContent='0.0s';mt=Date.now();timer=setInterval(()=>{$('pos').textContent=((Date.now()-mt)/1000+pen).toFixed(1)+'s'},100)}
+// For a crew's deck: a pair found on the first try is right, unless it was the only one left. A wrong pair is a miss of the
+// card tapped first, but not when both tiles are the same side, or when the tile holds the very words it was looking for.
+function matched(n,other,m,side){if(n===m){if(left>1&&!mMiss.has(n))crewOut(n,true)}else if(other!==side&&D.cards[n][other]!==D.cards[m][other]){mMiss.add(n);crewOut(n,false)}}
 function tap(b){if(b.classList.contains('gone')||b===firstTile)return;if(!firstTile){firstTile=b;b.classList.add('sel');return}
-const a=firstTile;firstTile=null;a.classList.remove('sel');
+const a=firstTile;firstTile=null;a.classList.remove('sel');matched(Number(a.dataset.n),a.dataset.other,Number(b.dataset.n),b.dataset.other);
 if(a.dataset.n===b.dataset.n){[a,b].forEach((x)=>{x.classList.add('ok');setTimeout(()=>x.classList.add('gone'),220)});left--;$('ck').textContent=left+' pair'+(left===1?'':'s');$('bar').style.width=Math.round(100*(1-left/($('grid').children.length/2)))+'%';
 if(!left){clearInterval(timer);const t=Math.round(((Date.now()-mt)/1000+pen)*10),best=Number(localStorage.getItem(K+'-best'))||0;if(!best||t<best)localStorage.setItem(K+'-best',String(t));
 $('grid').hidden=true;$('done').style.display='block';cheer(!best||t<best);$('dh').textContent=(t/10).toFixed(1)+' seconds';$('dp').textContent=!best||t<best?'new best on this set.':'your best is '+(best/10).toFixed(1)+'s.';$('more').textContent='play again';$('more').style.display='';$('more').onclick=match;$('all').style.display='none';ladder(true)}}
@@ -809,7 +829,7 @@ const calm=matchMedia('(prefers-reduced-motion:reduce)');let swapSoft=false,draw
 function rise(...els){if(calm.matches)return;els.forEach((e)=>{if(e&&e.offsetParent&&e.animate)e.animate([{opacity:0,transform:'translateY(.75rem)'},{opacity:1,transform:'none'}],{duration:380,easing:'cubic-bezier(.16,1,.3,1)'})})}
 function view(st,toHistory){const soft=swapSoft||toHistory;swapSoft=false;
 const swap=()=>{$('ov').hidden=st;$('st').hidden=!st;document.body.classList.toggle('focus',st);
-if(st){$('chapGear').append($('chaps'));$('modesGear').append($('modes'),$('games'));markMode(mode);$('chipsGear').append($('chips'));$('mName').textContent=NAMES[mode];localStorage.setItem(K+'-mode',mode);modeSend=mode;push();gameFocus()}else{clearInterval(timer);gameStop();$('chapHome').append($('chaps'));$('modesHome').append($('modes'),$('games'));$('chipsHome').append($('chips'));U=[];parked=false;clearTimeout(waitT);overview()}
+if(st){$('chapGear').append($('chaps'));$('modesGear').append($('modes'),$('games'));markMode(mode);$('chipsGear').append($('chips'));$('mName').textContent=NAMES[mode];localStorage.setItem(K+'-mode',mode);modeSend=mode;push();gameFocus()}else{clearInterval(timer);gameStop();$('chapHome').append($('chaps'));$('modesHome').append($('modes'),$('games'));$('chipsHome').append($('chips'));U=[];parked=false;clearTimeout(waitT);crewSend();overview()}
 scrollTo(0,0)};
 if(drawn&&soft&&document.startViewTransition&&!calm.matches){const h=document.documentElement,t=(h.classList.add('vt-focus'),document.startViewTransition(swap));t.ready.catch(()=>{});t.finished.catch(()=>{}).then(()=>h.classList.remove('vt-focus'))}else swap();
 if(toHistory)history.pushState({st},'',st?'?m='+MURL[mode]:location.pathname)}

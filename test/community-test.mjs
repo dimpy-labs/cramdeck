@@ -20,7 +20,7 @@ test('community and crew copies do not delete a full account\'s oldest set', asy
   assert.equal((await w.req('/study/new', { headers: { cookie } })).headers.get('location'), '/study?why=full');
   await post('/study', { u, act: 'publish', v: sets[0].id, subject: 'Bio' });
   const deck = w.env.INDEX.db.prepare('SELECT id FROM library').get().id;
-  const crew =(await post('/crews', { act: 'make', name: 'Bio' })).headers.get('location');
+  const crew =(await post('/crews', { act: 'make', name: 'Bio' })).headers.get('location').split('?')[0];
   await post(crew, { act: 'add_deck', set: sets[0].id });
   const crewDeck = w.env.INDEX.db.prepare('SELECT id FROM crew_decks').get().id;
   for (const [path, fields] of [[`/community/${deck}/save`, {}], [crew, { act: 'save', deck: crewDeck }]]) {

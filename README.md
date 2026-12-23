@@ -15,7 +15,7 @@
 - **Add your exam date.** See how ready you are and what to do today. The last three days go to your weakest cards.
 - **Review at the right time.** FSRS-6 spaced repetition brings each card back when you are about to forget it.
 - **Write real math.** `$x^2$` and `$\ce{H2O}$` show up as formulas.
-- **Study together.** Share a link, publish a deck, or start a crew with one exam date and a shared goal.
+- **Study together.** Share a link, publish a deck, or start a crew: split the chapters, fill a weekly goal and play a live round together.
 - **Use your own AI.** Connect Claude or ChatGPT and ask it to write a set into your account.
 
 No ads and no trackers. It installs on your phone and works offline.

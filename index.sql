@@ -29,9 +29,29 @@ CREATE INDEX IF NOT EXISTS crew_decks_owner ON crew_decks (owner);
 -- A crew's shared goal: how many cards to clear together, and the crew's one total. crew_counts is only for the daily
 -- limit: how many cards of one deck a member got right on one day (UTC). Its rows go once that day is over, and at once
 -- when the member leaves or is removed, their account is deleted, the goal ends or the crew ends (src/crews.js).
-CREATE TABLE IF NOT EXISTS crew_goals (crew TEXT PRIMARY KEY, target INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+-- A weekly goal (weekly 1) starts again on Mondays: week is the Monday (UTC) its total belongs to, weeks how many weeks
+-- reached the target. A database made before them needs these three lines, once:
+--   ALTER TABLE crew_goals ADD COLUMN weekly INTEGER NOT NULL DEFAULT 0;
+--   ALTER TABLE crew_goals ADD COLUMN week TEXT;
+--   ALTER TABLE crew_goals ADD COLUMN weeks INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS crew_goals (crew TEXT PRIMARY KEY, target INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0,
+  weekly INTEGER NOT NULL DEFAULT 0, week TEXT, weeks INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS crew_counts (day TEXT NOT NULL, crew TEXT NOT NULL, uid TEXT NOT NULL, deck TEXT NOT NULL,
   n INTEGER NOT NULL, PRIMARY KEY (day, crew, uid, deck));
+-- A crew's chapters: the names its maker typed, in order (pos). uid is the member making one, deck the crew deck that
+-- fills it: never both, and an open one has neither. rev goes up with each change (src/crew-chapters.js).
+CREATE TABLE IF NOT EXISTS crew_chapters (id TEXT PRIMARY KEY, crew TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
+  pos INTEGER NOT NULL, uid TEXT, deck TEXT, rev INTEGER NOT NULL DEFAULT 0, UNIQUE (crew, name));
+CREATE INDEX IF NOT EXISTS crew_chapters_uid ON crew_chapters (uid);
+-- Which cards of a crew's decks the crew has covered (src/crew-cards.js): card is a code made from the card's words, and
+-- nothing says who got it right. crew_misses is which member missed a card and on which day (UTC), for the round of tough
+-- cards, and is never shown. A miss goes when that member gets the card right, after 30 days, once the crew's exam date has
+-- passed, and with the member. Rows of both go with the card, the deck and the crew.
+CREATE TABLE IF NOT EXISTS crew_cover (crew TEXT NOT NULL, deck TEXT NOT NULL, card TEXT NOT NULL, PRIMARY KEY (crew, deck, card));
+CREATE TABLE IF NOT EXISTS crew_misses (crew TEXT NOT NULL, deck TEXT NOT NULL, card TEXT NOT NULL, uid TEXT NOT NULL,
+  day TEXT NOT NULL, PRIMARY KEY (crew, deck, card, uid));
+CREATE INDEX IF NOT EXISTS crew_misses_uid ON crew_misses (uid);
+CREATE INDEX IF NOT EXISTS crew_misses_day ON crew_misses (day);
 -- Short share links (cramdeck.fyi/s/<code>): which account's set a code opens, and until when. A row goes when sharing
 -- stops, the link expires, or the set or account is deleted (src/cards.js). opens and saves are totals only (never who),
 -- and go with the row. A database made before them needs these two lines, once:

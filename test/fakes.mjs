@@ -22,7 +22,33 @@ export function fakeCtx(id = 'test-user') {
     deleteAlarm: async () => { storage.alarm = null; },
     deleteAll: async () => { db = new DatabaseSync(':memory:'); storage.alarm = null; },
   };
-  return { id: { toString: () => id }, storage, blockConcurrencyWhile: async (fn) => fn() };
+  // Hibernation sockets: they belong to ctx, not to the object, so a new object on the same ctx (an eviction) still has them.
+  const sockets = [];
+  return { id: { toString: () => id }, storage, blockConcurrencyWhile: async (fn) => fn(),
+    acceptWebSocket: (ws, tags = []) => { ws.tags = tags; sockets.push(ws); }, getWebSockets: (tag) => sockets.filter((ws) => !tag || ws.tags.includes(tag)),
+    setWebSocketAutoResponse() {}, getWebSocketAutoResponseTimestamp: (ws) => ws.pinged || null };
+}
+
+// A socket pair as Workers makes it: [0] goes to the browser, [1] stays with the object. The browser's end keeps what it
+// was told (got) and why it was closed (code). wired(end, object) says which object hears it.
+class FakePair {
+  constructor() {
+    const far = { got: [], code: null }, near = { readyState: 1, far, att: null,
+      serializeAttachment(v) { near.att = structuredClone(v); }, deserializeAttachment: () => structuredClone(near.att),
+      send(t) { if (near.readyState !== 1) throw new Error('closed'); far.got.push(JSON.parse(t)); },
+      close(code = 1005) { if (near.readyState === 1) { near.readyState = 2; far.code = code; } } };
+    far.near = near;
+    this[0] = far; this[1] = near;
+  }
+}
+globalThis.WebSocketPair ||= FakePair;
+// Node's Response has no 101 and no webSocket.
+if (!globalThis.Response.is101) {
+  const Real = globalThis.Response;
+  globalThis.Response = class Response extends Real {
+    static is101 = true;
+    constructor(body, init) { if (init?.status === 101) { super(null); Object.defineProperty(this, 'status', { value: 101 }); this.webSocket = init.webSocket; } else super(body, init); }
+  };
 }
 
 // The shared D1 index (index.sql), on node:sqlite.
@@ -45,15 +71,16 @@ export function fakeIndex() {
 // RPC does). Each account object is made once and kept.
 export async function world(extra = {}) {
   const { Account } = await import('../src/account.js');
-  const { default: worker, fromDimpy: internal } = await import('../src/index.js');
+  const { default: worker, fromDimpy: internal, CrewRound } = await import('../src/index.js');
   globalThis.fetch = async () => new Response('', { status: 500 });
-  const objects = new Map();
+  const objects = new Map(), rounds = new Map();
   const dimpy = { calls: [], answers: {} };
   const env = {
     ID_KEY: 'i'.repeat(64), STATE_KEY: 's'.repeat(64), PUBLIC_URL: 'https://cramdeck.example', DIMPY_NUMBER: '+12015550123',
     INDEX: fakeIndex(),
     DIMPY: { ask: async (op, b) => { dimpy.calls.push({ op, ...b }); return structuredClone(dimpy.answers[op] ? await dimpy.answers[op](b) : null); } },
     ACCOUNT: { idFromName: (n) => n, get: (id) => { if (!objects.has(id)) objects.set(id, new Account(fakeCtx(id), env)); return objects.get(id); } },
+    ROUND: { idFromName: (n) => n, get: (id) => { if (!rounds.has(id)) rounds.set(id, new CrewRound(fakeCtx(id), env)); return rounds.get(id); } },
     ...extra,
   };
   const req = (path, init) => worker.fetch(new Request(`https://cramdeck.example${path}`, init), env);
@@ -62,7 +89,7 @@ export async function world(extra = {}) {
   const post = (path, fields, cookie) => req(path, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://cramdeck.example', ...(cookie ? { cookie } : {}) }, body: new URLSearchParams(fields) });
   // An account's own state, read straight from its database.
   const state = async (uid, key) => objects.get(uid)?.ctx.storage.sql.exec('SELECT value FROM state WHERE key = ?', key).toArray()[0]?.value ?? null;
-  return { env, req, post, fromDimpy, dimpy, state, objects, worker };
+  return { env, req, post, fromDimpy, dimpy, state, objects, rounds, worker };
 }
 // The sign in confirm's button (PR2 N1): the same-site POST that turns a texted token into the cookie.
 export const signIn = (w, token, to = '/study', cookie) => w.post('/signin', { u: token, to }, cookie);

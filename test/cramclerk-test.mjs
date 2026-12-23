@@ -164,7 +164,7 @@ test('clerk sign-in: RS256 JWKS verify, account lifecycle, Dimpy isolation, and 
   assert.match(await (await w.req('/community?q=biology')).text(), /Cells/);
   assert.equal((await w.req(`/community/study.${deck}`)).status, 200);
   assert.equal((await form(`/community/${deck}/save`, {})).headers.get('location'), '/study');
-  const crew = (await form('/crews', { act: 'make', name: 'Biology' })).headers.get('location');
+  const crew = (await form('/crews', { act: 'make', name: 'Biology' })).headers.get('location').split('?')[0];
   await form(crew, { act: 'add_deck', set });
   assert.equal(w.env.INDEX.db.prepare('SELECT count(*) AS n FROM crew_decks').get().n, 1);
 

@@ -57,7 +57,7 @@ test('after log out the old cookie is dead on crews and community save and repor
   await w.post('/study', { u: rae, act: 'publish', v: setId, subject: 'Biology' });
   const deckId = (await (await w.req('/community')).text()).match(/href="\/community\/([0-9a-f]{12})"/)[1];
   const sam = jarOf(await linkOf(w, B, 'Sam'));
-  const id = (await w.post('/crews', { act: 'make', name: 'Bio crew' }, sam)).headers.get('location').match(/^\/crews\/([0-9a-f]{12})$/)[1];
+  const id = (await w.post('/crews', { act: 'make', name: 'Bio crew' }, sam)).headers.get('location').split('?')[0].match(/^\/crews\/([0-9a-f]{12})$/)[1];
   assert.equal((await w.req('/crews', { headers: { cookie: sam } })).status, 200);
   await w.post('/logout', {}, sam);
   // Crews: the list, the crew page and its forms all send the old cookie to sign in, and the crew stays.
