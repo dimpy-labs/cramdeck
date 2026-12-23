@@ -126,3 +126,161 @@ test('a new crew deck is sent to Dimpy for Dimpy members only, never for a Googl
   await rae(`/crews/${id}`, { act: 'add_deck', set });
   assert.deepEqual(dimpy.calls.filter((c) => c.op === 'crew_note').map((c) => c.uid), [B]);
 });
+
+// The crew's shared goal (Ethan, 2026-12-22, his pick from the games list): one total, no per-person numbers.
+async function goalCrew(names = ['Rae', 'Sam', 'Lee'], extra = {}) {
+  const w = await world(extra), db = w.env.INDEX, uids = [A, B, C, D];
+  const who = {};
+  for (const [k, name] of names.entries()) {
+    const cookie = `__Host-o=${new URL((await w.fromDimpy('link', { uid: uids[k], name })).url).searchParams.get('u')}`;
+    who[name] = { uid: uids[k], get: async (p) => w.req(p, { headers: { cookie } }), post: (p, f) => w.post(p, f, cookie),
+      count: (p, n, headers = {}) => w.req(`${p}/count`, { method: 'POST', headers: { cookie, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...headers }, body: JSON.stringify({ n }) }) };
+  }
+  const path = (await who.Rae.post('/crews', { act: 'make', name: 'Bio' })).headers.get('location'), id = path.split('/').pop();
+  const code = db.db.prepare('SELECT code FROM crews').get().code;
+  const deck = async (set, n, uid = A) => { await addDeck(db, id, uid, set, { title: set, cards: Array.from({ length: n }, (_, k) => ({ front: `t${k}`, back: `d${k}` })) }); return `${path}/study.${db.db.prepare('SELECT id FROM crew_decks WHERE set_id = ?').get(set).id}`; };
+  const done = () => db.db.prepare('SELECT done FROM crew_goals WHERE crew = ?').get(id)?.done;
+  const rows = () => db.db.prepare('SELECT count(*) AS n FROM crew_counts').get().n;
+  return { w, db, who, path, id, code, deck, done, rows, join: (m) => m.post('/crews', { act: 'join', code }) };
+}
+
+test('crew goal: only the maker sets, changes and ends it; everyone sees one total and no per-person number', async () => {
+  const { who: { Rae, Sam }, path, deck, done, rows, join } = await goalCrew();
+  await join(Sam);
+  const d = await deck('cells', 10);
+  const text = async (m, p = path) => (await m.get(p)).text();
+  assert.match(await text(Rae), /set a crew goal/);
+  assert.doesNotMatch(await text(Sam), /crew goal/);
+  assert.doesNotMatch(await text(Sam, d), /"count":1/); // no goal: the study page sends nothing
+  await Sam.count(d, 3);
+  assert.equal(rows(), 0);
+  await Sam.post(path, { act: 'goal', goal: '20' });
+  assert.equal(done(), undefined);
+  for (const bad of ['0', '-5', '1.5', '100001', 'x', '']) assert.match((await Rae.post(path, { act: 'goal', goal: bad })).headers.get('location'), /why=goal$/);
+  assert.match(await text(Rae, `${path}?why=goal`), /pick a number of cards from 1 to 100,000/);
+  await Rae.post(path, { act: 'goal', goal: '12' });
+  assert.match(await text(Sam, d), /"count":1/);
+  assert.equal((await Sam.count(d, 4)).status, 204);
+  await Rae.count(d, 5);
+  for (const m of [Rae, Sam]) {
+    const h = await text(m);
+    assert.match(h, /<b>crew goal<\/b><p>9 of 12 right answers<\/p><span class="gbar" aria-hidden="true"><i style="width:75%">/);
+    assert.match(await text(m, '/crews'), /9 of 12 right answers/);
+    assert.doesNotMatch(h, /[^0-9](4|5) cards?[^0-9a-z]/); // nobody's own share
+  }
+  assert.doesNotMatch(await text(Sam), /change goal/);
+  await Rae.post(path, { act: 'exam', exam: '2999-12-19' });
+  assert.match(await text(Sam), /9 of 12 right answers by dec 19</);
+  await Rae.post(path, { act: 'exam', exam: '2020-12-19' });
+  assert.match(await text(Sam), /9 of 12 right answers</); // a date that has passed is no deadline
+  await Sam.count(d, 5);
+  assert.match(await text(Sam), /<b>goal reached<\/b><p>12 of 12 right answers<\/p><span class="gbar won"/);
+  assert.match(await text(Sam, '/crews'), /goal reached · 12 of 12 right answers/);
+  assert.doesNotMatch(await text(Sam, d), /"count":1/); // reached: nothing more is sent
+  await Rae.post(path, { act: 'goal', goal: '2000' }); // a change keeps the total
+  assert.match(await text(Sam), /14 of 2,000 right answers/);
+  await Sam.post(path, { act: 'goal_end', sure: 'yes' });
+  assert.equal(done(), 14);
+  await Rae.post(path, { act: 'goal_end' }); // not confirmed
+  assert.equal(done(), 14);
+  await Rae.post(path, { act: 'goal_end', sure: 'yes' });
+  assert.deepEqual([done(), rows()], [undefined, 0]);
+  await Rae.post(path, { act: 'goal', goal: '50' });
+  assert.equal(done(), 0);
+});
+
+test('crew goal: the total holds against someone running it up', async () => {
+  const { w, who: { Rae, Sam, Lee, Kim }, path, id, deck, done, rows, join, db } = await goalCrew(['Rae', 'Sam', 'Lee', 'Kim']);
+  await join(Sam); await join(Lee);
+  const d = await deck('cells', 10), d2 = await deck('atoms', 5);
+  await Rae.post(path, { act: 'goal', goal: '1000' });
+  // Not a member, another crew's deck, another site, signed out, and numbers that make no sense: nothing.
+  assert.equal((await Kim.count(d, 3)).status, 204);
+  const other = (await Kim.post('/crews', { act: 'make', name: 'Chem' })).headers.get('location');
+  await Kim.count(`${other}/study.${d.split('.').pop()}`, 3);
+  await Sam.count(`${path}/study.${'f'.repeat(12)}`, 3);
+  assert.equal((await Sam.count(d, 3, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await w.req(`${d}/count`, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin' }, body: '{"n":3}' })).status, 403);
+  assert.equal((await Sam.get(`${d}/count`)).status, 405);
+  for (const n of [0, -4, 1.5, '3', null, 51, 1e9]) assert.equal((await Sam.count(d, n)).status, 204);
+  assert.deepEqual([done(), rows()], [0, 0]);
+  // Never more than the deck has cards, per member, per day.
+  for (let k = 0; k < 4; k++) await Sam.count(d, 7);
+  assert.equal(done(), 10);
+  await Sam.count(d2, 50);
+  assert.equal(done(), 15);
+  await Lee.count(d, 6);
+  assert.equal(done(), 21);
+  // Taking a deck out and adding it again (a new id) gives no new room.
+  await Rae.post(path, { act: 'remove_deck', deck: d2.split('.').pop() });
+  await Sam.count(await deck('atoms', 5), 5);
+  assert.equal(done(), 21);
+  // Leaving takes today's cards back off, so joining again counts them once, not twice.
+  await Sam.post(path, { act: 'leave' });
+  assert.deepEqual([done(), rows()], [6, 1]);
+  await join(Sam); await Sam.count(d, 10);
+  assert.equal(done(), 16);
+  // The next day there is room again, and yesterday's rows are gone. Opening the crew alone clears them too.
+  db.db.exec("UPDATE crew_counts SET day = '2020-01-01'");
+  await Sam.count(d, 10);
+  assert.deepEqual([done(), rows()], [26, 1]);
+  db.db.exec("UPDATE crew_counts SET day = '2020-01-01'");
+  await Lee.get(path);
+  assert.deepEqual([done(), rows()], [26, 0]);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM crew_goals WHERE crew <> ?').bind(id).first()).n, 0);
+});
+
+test('crew goal: daily counts go when a member is removed, an account is deleted or the crew ends', async () => {
+  const { w, who: { Rae, Sam, Lee }, path, deck, done, rows, join, db } = await goalCrew();
+  await join(Sam); await join(Lee);
+  const d = await deck('cells', 10);
+  await Rae.post(path, { act: 'goal', goal: '18' });
+  await Rae.count(d, 1); await Sam.count(d, 4); await Lee.count(d, 6);
+  await Rae.post(path, { act: 'remove', n: '1' });
+  assert.deepEqual([done(), rows()], [7, 2]);
+  await w.fromDimpy('wipe', { uid: C });
+  assert.deepEqual([done(), rows()], [1, 1]);
+  await join(Sam); await Sam.count(d, 10); await Rae.count(d, 9);
+  assert.equal(done(), 20);
+  await Sam.post(path, { act: 'leave' }); // a reached goal stays reached
+  assert.deepEqual([done(), rows()], [20, 1]);
+  await Rae.post(path, { act: 'end', sure: 'yes' });
+  assert.equal(db.db.prepare('SELECT (SELECT count(*) FROM crew_goals) + (SELECT count(*) FROM crew_counts) AS n').get().n, 0);
+});
+
+test('crew goal: sends are limited by account, not by address', async () => {
+  const keys = [];
+  const { who: { Rae }, path, deck, done } = await goalCrew(['Rae'], { SIGNIN_LIMIT: { limit: async ({ key }) => { keys.push(key); return { success: keys.length < 2 }; } } });
+  const d = await deck('cells', 10);
+  await Rae.post(path, { act: 'goal', goal: '18' });
+  assert.equal((await Rae.count(d, 1)).status, 204);
+  assert.equal((await Rae.count(d, 1)).status, 429);
+  assert.deepEqual([keys, done()], [[`crew:${A}`, `crew:${A}`], 1]);
+});
+
+test('crew goal: the study page counts a card once a day, sends in batches, and keeps a failed send for the next', async () => {
+  const { cardsHtml } = await import('../src/cards.js');
+  const html = cardsHtml({ title: 't', cards: [{ front: 'a', back: 'b' }], who: A, count: 1 }, 'n');
+  const code = html.slice(html.indexOf('let ccN=0'), html.indexOf("if(D.count)document.addEventListener('visibilitychange'"));
+  const run = (D, answers) => {
+    const store = {}, sent = [], timers = [];
+    const f = new Function('D', 'K', 'localStorage', 'fetch', 'setTimeout', 'clearTimeout', 'location', `${code};return{crewCount,crewSend}`)(D, 'k',
+      { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
+      async (u, o) => { sent.push([u, JSON.parse(o.body).n]); const a = answers.shift() ?? 204; if (a === 'down') throw new Error('offline'); return { status: a }; },
+      (fn) => timers.push(fn), () => {}, { pathname: '/crews/x/study.y' });
+    return { ...f, sent, timers, store };
+  };
+  const p = run({ count: 1 }, ['down', 503, 204]);
+  p.crewCount(0); p.crewCount(1); p.crewCount(1);
+  assert.equal(p.timers.length, 1);
+  p.timers[0](); await new Promise(setImmediate);
+  p.crewCount(2); p.crewSend(); await new Promise(setImmediate);
+  p.crewSend(); await new Promise(setImmediate); p.crewSend();
+  assert.deepEqual(p.sent, [['/crews/x/study.y/count', 2], ['/crews/x/study.y/count', 3], ['/crews/x/study.y/count', 3]]);
+  p.store['k-crew'] = JSON.stringify({ day: '2020-01-01', n: [0, 1, 2] }); // a new day: they count again
+  p.crewCount(0); p.crewSend();
+  assert.equal(p.sent.at(-1)[1], 1);
+  const off = run({}, []);
+  off.crewCount(0); off.crewSend();
+  assert.deepEqual([off.sent, off.store], [[], {}]);
+});

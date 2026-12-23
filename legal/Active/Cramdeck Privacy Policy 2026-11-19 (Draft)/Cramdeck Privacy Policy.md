@@ -69,10 +69,25 @@ picture, the decks members add to it (a copy of the set's cards as they were whe
 People outside the crew see none of it. If you text Dimpy, Dimpy may text you when someone adds a deck to your crew: once a day at most, between
 9 a.m. and 9 p.m. your time, and never if you have turned check-ins off.
 
+**A crew's shared goal, if its maker sets one:** the maker can pick a number of cards for the crew to clear together. Every
+member sees the goal and one total for the whole crew. No one, the maker included, is shown how much any one member added. While
+the goal is open and you study a deck on the crew's own page for it, your browser tells us how many cards you just got right,
+not which ones, and we add that number to the crew's total. So that no one can run the total up, we also keep how many cards you
+got right today in each of the crew's decks, with your account's id. A day here runs from midnight to midnight UTC. We delete
+that daily count the first time anyone opens a crew's page or has cards counted after the day ends, and sooner if you
+leave or are removed, delete your account, or the goal or the crew ends. If you leave, are removed or delete your account before the goal is
+reached, what you added that day comes off the total. What you added on earlier days, or to a goal already reached, stays in it as
+part of one number that does not say who added it. Your browser remembers which cards it already counted that day, and that
+list is not sent to us. Cloudflare also counts these sends by the minute for each account, as a limit, and we do not store that.
+
 **Share links:** when you share a set, we keep a record of the link and when it ends, so it can stop working on time or
 when you stop it. We also count how many times a link is opened and how many times the set is saved from it, to show you
 on your "you" page and to see whether share links get used. These are totals only: we do not keep who opened a link or
 saved from it.
+
+**Community deck counts:** we count how many times each community deck is studied on each day, to show labels like
+"studied 12× today". These are totals only: we do not keep who studied a deck. A day's total is deleted after about a
+month.
 
 **Sharing a set without an account:** a set you make without an account is sent to us only if you press share on it and
 then "make the link". We then store a copy of its title and cards, how many cards it has and their size, when the link was made and when
@@ -142,6 +157,8 @@ study page, your sets, share links (with or without an account) and crews ask se
 | A published deck (with your name and picture) | You unpublish it, delete the set or delete your account |
 | Which accounts saved or reported a deck | The deck comes down |
 | Your crew membership and the decks you added to a crew | You leave or are removed, the crew ends, you delete the set (its crew copies go), or you delete your account (crews you made end) |
+| A crew's shared goal and its total | The crew's maker ends the goal, or the crew ends |
+| How many cards you got right today in each of a crew's decks, while it has a goal | The first time anyone opens a crew's page or has cards counted after that day ends (midnight UTC), or sooner if you leave or are removed, the goal or the crew ends, or you delete your account |
 | The sign-in cookie | 30 days, or until you log out. Logging out on one browser ends your Cramdeck sign-in on all of them |
 | The sign-out cookie | 5 minutes, or until your browser has signed out of Clerk |
 | The crew invite cookie | 1 day, or until you log in and are back at the invite |
@@ -158,7 +175,7 @@ study page, your sets, share links (with or without an account) and crews ask se
 - **Publish or unpublish:** on your study page, set by set. Unpublishing takes the deck out of the community at once.
   Copies other students already saved stay in their accounts.
 - **Crews:** leave any crew on its page. The crew's maker can remove members,
-  take decks out or end the crew.
+  take decks out, set, change or end the crew's shared goal, or end the crew.
 - **Change your name or picture:** "edit profile" on your study page. Your published decks show the change at once.
 - **Stop a share link:** on your study page, under "shared links". It stops working at once.
 - **Stop a link you made without an account:** in the browser that made it, press share on the set and then "stop sharing", or

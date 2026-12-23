@@ -5,7 +5,7 @@ import { page, pfp, MASCOT } from './community.js';
 import { esc } from './frame.js';
 
 const WHY = { name: 'pick a different name.', crews: 'you are in 20 crews already. leave one first.', code: "that code didn't match a crew.", full: 'that crew is full (50 members).',
-  set: "that set couldn't be added.", decks: 'this crew has 60 decks already. take one out first.' };
+  set: "that set couldn't be added.", decks: 'this crew has 60 decks already. take one out first.', goal: 'pick a number of cards from 1 to 100,000.' };
 const TABS = [['decks', 'decks'], ['members', 'members'], ['invite', 'invite']];
 const CSS = `.box{border:1.5px solid var(--line2);border-radius:1.1rem;padding:1rem 1.1rem;background:var(--card);margin:0 0 1rem}.box b{display:block;font-size:1rem}.box p{margin:.25rem 0 .8rem;color:var(--muted);font-size:.875rem}
 .two{display:grid;gap:1rem;grid-template-columns:minmax(0,1fr)}@media (min-width:760px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -30,6 +30,10 @@ a.r:hover{border-color:var(--ink)}.r>div{flex:1;min-width:0}.r b{display:block;o
 .pane>h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.25rem;margin:1.4rem 0 .6rem}.pane:first-of-type>h2{margin-top:0}
 .err{background:var(--bad-bg);color:var(--bad);border-radius:.8rem;padding:.6rem .9rem;font-size:.875rem;margin:0 0 1rem}
 .ender{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.6rem 0 0}.ender form{margin:0;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}.ender .small{font-size:.875rem}
+.gbar{display:block;height:.5rem;border-radius:99px;background:var(--line);overflow:hidden}.gbar i{display:block;height:100%;border-radius:99px;background:var(--accent)}.gbar.won i{background:var(--good)}
+.r .gbar{margin:.5rem 0 .3rem;max-width:22rem}.goal p{margin:.25rem 0 .7rem;font-size:1rem;color:var(--ink2);font-variant-numeric:tabular-nums}
+.gset{margin:.3rem 0 -.6rem}.gset[open]{margin-bottom:0}.gset>summary{display:inline-flex;align-items:center;min-height:2.75rem;list-style:none;cursor:pointer;color:var(--muted);text-decoration:underline;font-size:.875rem}.gset>summary::-webkit-details-marker{display:none}.gset .x{display:inline-flex;align-items:center;min-height:2.75rem;padding:0}.gset .endc[open] .x{background:none}.gset .endp{margin:.2rem 0 0}.gset .line{max-width:26rem}
+.gset.new{margin:0 0 1rem}.gset.new>summary{padding:0 1rem;border:1.5px solid var(--line2);border-radius:99px;color:var(--ink);text-decoration:none;font-weight:600}.gset.new>summary:hover{border-color:var(--ink)}.gset.new[open]>summary{margin:0 0 .7rem}.gset .box .line{margin:.7rem 0 0}
 .vh{position:absolute;opacity:0;pointer-events:none}.seg{display:none}
 @media (max-width:759px){
 .seg{display:flex;background:var(--soft);border-radius:99px;padding:.25rem;margin:0 0 1.1rem}
@@ -38,13 +42,23 @@ a.r:hover{border-color:var(--ink)}.r>div{flex:1;min-width:0}.r b{display:block;o
 ${TABS.map(([k]) => `#ct-${k}:checked~.p-${k}{display:block}#ct-${k}:checked~.seg label[for=ct-${k}]{background:var(--btn);color:var(--btn-ink)}#ct-${k}:focus-visible~.seg label[for=ct-${k}]{outline:2px solid var(--ink);outline-offset:2px}`).join('\n')}}`;
 const day = (e) => new Date(`${e}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).toLowerCase();
 const form = (path, act, inner, extra = '') => `<form method="post" action="${path}"${extra}><input type="hidden" name="act" value="${act}">${inner}</form>`;
+// The crew's shared goal: one total for everyone, never who did how much.
+const num = (n) => Number(n).toLocaleString('en-US');
+const goalText = (g) => `${num(Math.min(g.done, g.target))} of ${num(g.target)} right answer${g.target === 1 ? '' : 's'}`;
+const goalBar = (g) => `<span class="gbar${g.done >= g.target ? ' won' : ''}" aria-hidden="true"><i style="width:${Math.min(100, Math.floor(100 * g.done / g.target))}%"></i></span>`;
+const goalForm = (path, g) => form(path, 'goal', `<div class="line"><input type="number" name="goal" min="1" max="100000" step="1" inputmode="numeric" required aria-label="cards to clear together" ${g ? `value="${g.target}"` : 'placeholder="500"'}><button class="go">${g ? 'save' : 'set goal'}</button></div>`);
+function goalHtml(g, { path, owner, exam }) {
+  if (!g) return owner ? `<details class="gset new"><summary>set a crew goal</summary><div class="box"><b>cards to clear together</b>${goalForm(path, null)}</div></details>` : '';
+  const won = g.done >= g.target, by = !won && exam && exam >= new Date().toISOString().slice(0, 10) ? ` by ${day(exam)}` : '';
+  return `<section class="box goal"><b>${won ? 'goal reached' : 'crew goal'}</b><p>${goalText(g)}${by}</p>${goalBar(g)}${owner ? `<details class="gset"><summary>change goal</summary>${goalForm(path, g)}<details class="endc"><summary class="x">end this goal</summary><div class="endp"><b>end this goal for everyone?</b><p>the crew's total goes with it. this can't be undone.</p>${form(path, 'goal_end', '<input type="hidden" name="sure" value="yes"><button class="danger-fill">yes, end it</button>')}</div></details></details>` : ''}</section>`;
+}
 const err = (why) => (WHY[why] ? `<p class="err">${WHY[why]}</p>` : '');
 
 // /crews: theirs, make one, join with a code.
 export function crewsHtml({ crews = [], why = '', prof = null }) {
   return page({ title: 'your crews · cramdeck', signed: true, me: prof, active: 'crews', h1: 'your crews', sub: 'study groups and classes. only members see a crew.', css: CSS, body: `
 ${err(why)}
-${crews.length ? `<div class="rows">${crews.map((c) => `<a class="r" href="/crews/${esc(c.id)}"><div><b>${esc(c.name)}</b><small>${c.members} member${c.members === 1 ? '' : 's'} · ${c.decks} deck${c.decks === 1 ? '' : 's'}${c.exam ? ` · exam ${day(c.exam)}` : ''}${c.mine ? ' · yours' : ''}</small></div><span class="ghost">open</span></a>`).join('')}</div>` : `<div class="empty-s">${MASCOT}<h3>no crews yet</h3><p>make one for your class or study group, or join one with a code.</p></div>`}
+${crews.length ? `<div class="rows">${crews.map((c) => `<a class="r" href="/crews/${esc(c.id)}"><div><b>${esc(c.name)}</b><small>${c.members} member${c.members === 1 ? '' : 's'} · ${c.decks} deck${c.decks === 1 ? '' : 's'}${c.exam ? ` · exam ${day(c.exam)}` : ''}${c.mine ? ' · yours' : ''}</small>${c.target ? `${goalBar(c)}<small>${c.done >= c.target ? 'goal reached · ' : ''}${goalText(c)}</small>` : ''}</div><span class="ghost">open</span></a>`).join('')}</div>` : `<div class="empty-s">${MASCOT}<h3>no crews yet</h3><p>make one for your class or study group, or join one with a code.</p></div>`}
 <a class="make" href="/crews/new"><span class="plus" aria-hidden="true">+</span><div><b>make a crew</b></div></a>
 <div class="box"><b>join a crew</b><p>type the 6-letter code someone sent you.</p>${form('/crews', 'join', '<div class="line"><input type="text" name="code" maxlength="8" placeholder="ABCDEF" aria-label="crew code" autocapitalize="characters" required><button class="go">join</button></div>')}</div>` });
 }
@@ -60,21 +74,22 @@ ${err(why)}
 }
 
 // /crews/<id>: one crew, for a member. On phones the four panes are tabs; on a desktop they stack.
-export function crewHtml({ crew, members, decks }, { me, mySets = [], link, why = '', prof = null }) {
+export function crewHtml({ crew, members, decks, goal }, { me, mySets = [], link, why = '', prof = null }) {
   const owner = crew.owner === me, path = `/crews/${esc(crew.id)}`, mine = members.find((m) => m.uid === me);
   return page({ title: `${crew.name} · cramdeck crew`, signed: true, me: prof, active: 'crews', back: { href: '/crews', label: 'your crews' }, h1: esc(crew.name), sub: `${members.length} member${members.length === 1 ? '' : 's'}${crew.exam ? ` · exam ${day(crew.exam)}` : ''}`, css: CSS, body: `
 ${err(why)}
+${goalHtml(goal, { path, owner, exam: crew.exam })}
 ${TABS.map(([k], i) => `<input class="vh" type="radio" name="ct" id="ct-${k}"${i ? '' : ' checked'} aria-label="${TABS[i][1]}">`).join('')}
 <div class="seg" aria-hidden="true">${TABS.map(([k, t]) => `<label for="ct-${k}">${t}</label>`).join('')}</div>
 <section class="pane p-invite"><div class="two"><div class="box"><b>invite your crew</b><p>send this link, or the code. anyone with either can join, up to 50.</p><div class="line"><input type="text" readonly value="${esc(link)}" aria-label="invite link"><span class="go code">${esc(crew.code)}</span></div></div>
 <div class="box"><b>exam date</b><p>${crew.exam ? `copies saved from this crew pace to ${day(crew.exam)}, then crunch mode in the last 3 days.` : 'set one and every copy saved from this crew paces to it.'}</p>
 ${owner ? form(path, 'exam', `<div class="line"><input type="date" name="exam" value="${esc(crew.exam || '')}" aria-label="exam date"><button class="go">save</button></div>`) : '<p>only the crew\'s maker can change it.</p>'}</div></div></section>
 <section class="pane p-decks"><h2>decks</h2>
-${decks.length ? `<div class="rows">${decks.map((d) => `<div class="r dk"><div><b>${esc(d.title)}</b><small>${d.n} card${d.n === 1 ? '' : 's'} · added by ${esc(d.by)}</small></div><a class="ghost" href="${path}/study.${esc(d.id)}">study</a>${form(path, 'save', `<input type="hidden" name="deck" value="${esc(d.id)}"><button class="go">save a copy</button>`)}${d.owner === me || owner ? form(path, 'remove_deck', `<input type="hidden" name="deck" value="${esc(d.id)}"><button class="x">take out</button>`) : ''}</div>`).join('')}</div>` : '<p class="empty">no decks yet. add one of your sets below.</p>'}
+${decks.length ? `<div class="rows">${decks.map((d) => `<div class="r dk"><div><b>${esc(d.title)}</b><small>${d.n} card${d.n === 1 ? '' : 's'} · added by ${esc(d.by)}</small></div><a class="${goal ? 'go' : 'ghost'}" href="${path}/study.${esc(d.id)}">study</a>${form(path, 'save', `<input type="hidden" name="deck" value="${esc(d.id)}"><button class="${goal ? 'ghost' : 'go'}">save a copy</button>`)}${d.owner === me || owner ? form(path, 'remove_deck', `<input type="hidden" name="deck" value="${esc(d.id)}"><button class="x">take out</button>`) : ''}</div>`).join('')}</div>` : '<p class="empty">no decks yet. add one of your sets below.</p>'}
 ${mySets.length ? `<div class="box"><b>add one of your sets</b><p>the crew gets a copy of it as it is now. add it again later to update it.</p>${form(path, 'add_deck', `<div class="line"><select name="set" aria-label="your set">${mySets.map((s) => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('')}</select><button class="go">add</button></div>`)}</div>` : ''}</section>
 <section class="pane p-members"><h2>members</h2>
 <div class="rows">${members.map((m, n) => `<div class="r">${pfp(m.name, m.pic)}<div><b>${esc(m.name)}</b>${m.uid === crew.owner ? '<small>made this crew</small>' : ''}</div>${owner && m.uid !== me ? form(path, 'remove', `<input type="hidden" name="n" value="${n}"><button class="x">remove</button>`) : ''}</div>`).join('')}</div>
-<div class="ender">${owner ? `<details class="endc"><summary class="ghost danger">end this crew</summary><div class="endp"><b>end this crew for everyone?</b><p>its members, decks and exam date go. copies people saved to their own sets stay. this can't be undone.</p>${form(path, 'end', '<input type="hidden" name="sure" value="yes"><button class="danger-fill">yes, end it</button>')}</div></details>` : form(path, 'leave', '<button class="ghost">leave this crew</button>')}</div></section>` });
+<div class="ender">${owner ? `<details class="endc"><summary class="ghost danger">end this crew</summary><div class="endp"><b>end this crew for everyone?</b><p>its members, decks, exam date and goal go. copies people saved to their own sets stay. this can't be undone.</p>${form(path, 'end', '<input type="hidden" name="sure" value="yes"><button class="danger-fill">yes, end it</button>')}</div></details>` : form(path, 'leave', '<button class="ghost">leave this crew</button>')}</div></section>` });
 }
 
 // /crews/join/<code>: the crew's name and a button. Joining shows their name and picture to everyone in the crew, so

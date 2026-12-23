@@ -42,7 +42,7 @@ const planLine = (d) => (d.paid ? 'dimpy makes sets for you whenever you ask.' :
 // page's own estimate.
 export function studyHomeHtml(d, u, nonce = '') {
   const sets = d.sets || [];
-  const go = (p) => `${p.url}?m=${{ flip: 'flashcards', learn: 'learn', match: 'match', test: 'test' }[p.mode] || 'last'}`;
+  const go = (p) => `${p.url}?m=${{ flip: 'flashcards', learn: 'learn', match: 'match', fall: 'fall', board: 'board', test: 'test' }[p.mode] || 'last'}`;
   const DAY = 864e5, pct = (a, b) => Math.round((100 * a) / Math.max(1, b));
   const daysTo = (e) => Math.round((Date.parse(e) - Date.parse(d.today || e)) / DAY);
   const md = (e) => new Date(`${e}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).toLowerCase();

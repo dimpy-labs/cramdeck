@@ -25,6 +25,8 @@ test('a set\'s exam plan and last mode go up with its progress and come back on 
   r = await (await json(w, prog, { o: rae.u, prog: {}, plan: { goal: 9, at: 1000 }, mode: 'nope' })).json(); // older plan, bad mode
   assert.equal(r.plan.goal, 4);
   assert.equal(r.mode, 'learn');
+  for (const m of ['fall', 'board']) assert.equal((await (await json(w, prog, { o: rae.u, prog: {}, mode: m })).json()).mode, m); // games follow too
+  await json(w, prog, { o: rae.u, prog: {}, mode: 'learn' });
   assert.match(await (await rae.get('/study')).text(), /\?m=learn">study<\/a>/); // the sets page opens the last mode
   assert.equal(cleanPlan({ days: [1, 1], goal: -3, snooze: 'later' }).days, undefined);
 });

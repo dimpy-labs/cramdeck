@@ -144,6 +144,72 @@ test('learn types a card picked right in the very next round', () => {
   assert.deepEqual(rounds, [Array(7).fill(0), Array(7).fill(1)]);
 });
 
+// The page's own learn code (what counts as sayIt, the say step, and how a card moves) run against stand-in elements.
+function learnPage(cards, termFirst = true) {
+  const html = cardsHtml({ title: 't', cards }, 'n'), cut = (a, b) => { const x = html.indexOf(a); return html.slice(x, html.indexOf(b, x)); };
+  return new Function('cards', 'termFirst', `const els={},el=()=>({querySelector:()=>({after(){}}),firstChild:{},classList:{add(){}},setAttribute(){},removeAttribute(){},focus(){},hidden:false});
+    const $=(x)=>els[x]||(els[x]=el()),N=cards.length,D={cards},order=cards.map((_,k)=>k),ratings=[],Lv={},rated={};let q=[],i=0,mode='learn',lockT=0;
+    const ask=(n)=>termFirst?cards[n].front:cards[n].back,askH=(n)=>termFirst?cards[n].fh:cards[n].bh,answer=(n)=>termFirst?cards[n].back:cards[n].front;
+    const sb=()=>{},crewCount=()=>{},put=()=>{},document={createElement:el},say=()=>{},spaced=(n,ok)=>ratings.push([n,ok]);
+    ${cut('const norm=', '// The typed answer over')}
+    ${cut('let told=false', 'function show()')}
+    const show=()=>{told=false};
+    ${cut('function step(', 'function verdict(')}
+    return {sayIt,saying,step,Lv,ratings,start(list,lv){q=list.slice();i=0;list.forEach((n)=>{Lv[n]=lv});show()},tell(){lockT=0;tell()},done(ok){lockT=0;sayDone(ok)},early(ok){sayDone(ok)},at:()=>i,line:()=>q}`)(cards, termFirst);
+}
+const plainCards = (n) => Array.from({ length: n }, (_, k) => ({ front: `word${k}`, back: `meaning ${k}` }));
+
+test('learn: a formula, a question or a sentence is said, not typed; a word, a phrase or two prices is typed', () => {
+  const long = 'the pressure that pushes water across a membrane';
+  const says = (front, extra = {}) => learnPage([{ front, back: 'b', ...extra }]).sayIt(0);
+  assert.equal(says('x squared', { fh: '<span></span>' }), true);
+  assert.equal(says('$x^2$'), true); // left as typed: could not be drawn, or not drawn yet
+  assert.equal(says('\\(x^2\\)'), true);
+  assert.equal(says('What is a lambda?'), true);
+  assert.equal(says(long), true);
+  assert.equal(says('mitochondria'), false);
+  assert.equal(says('Parasympathetic nervous system'), false);
+  assert.equal(says('ATP (adenosine triphosphate, the energy a cell spends)'), false); // the parenthetical is optional
+  assert.equal(says('from $5 to $10'), false);
+  // Answering with the term, the definition is what they would type.
+  assert.equal(learnPage([{ front: 'osmosis', back: long }], false).sayIt(0), true);
+  assert.equal(learnPage([{ front: long, back: 'osmosis' }], false).sayIt(0), false);
+});
+
+test('learn: one right pick never masters a formula card; know it after the answer does, and rates it good once', () => {
+  const p = learnPage([{ front: '$x^2$', back: 'x squared', fh: '<i></i>' }, ...plainCards(5)]);
+  p.start([0], 0);
+  assert.equal(p.saying(), false); // picked first
+  p.step(true);
+  assert.deepEqual([p.Lv[0], p.ratings], [1, []]);
+  p.start([0], 1);
+  assert.equal(p.saying(), true);
+  p.done(true);
+  assert.equal(p.Lv[0], 1); // nothing counts before the answer is shown
+  p.tell();
+  p.early(true);
+  assert.equal(p.Lv[0], 1); // the second half of a double tap
+  p.done(true);
+  assert.deepEqual([p.Lv[0], p.ratings, p.at()], [2, [[0, true]], 1]);
+});
+
+test('learn: still learning puts the card back a step, brings it back this round and rates again only once', () => {
+  const p = learnPage([{ front: '$x^2$', back: 'x squared', fh: '<i></i>' }, ...plainCards(6)]);
+  p.start([0, 1, 2, 3, 4, 5, 6], 1);
+  p.tell();
+  p.done(false);
+  const back = p.line().lastIndexOf(0);
+  assert.equal(p.Lv[0], 0);
+  assert.ok(back >= 2 && back <= 5, String(back));
+  for (const lv of [1, 1]) { p.start([0], lv); p.tell(); p.done(false); }
+  p.start([0], 1); p.tell(); p.done(true);
+  assert.deepEqual([p.Lv[0], p.ratings], [2, [[0, false]]]);
+  // A set too small for choices has no pick step to fall back to.
+  const two = learnPage([{ front: '$x^2$', back: 'a', fh: '<i></i>' }, { front: 'b', back: 'c' }]);
+  two.start([0], 1); two.tell(); two.done(false);
+  assert.deepEqual([two.Lv[0], two.ratings, two.saying()], [1, [[0, false]], true]);
+});
+
 test('sharing again reuses the live link of the same length until half its time is gone', async () => {
   const { addShare, listShares } = await import('../src/cards.js');
   const kv = new Map([['cards:x', JSON.stringify({ title: 'Bio', cards: [] })]]);

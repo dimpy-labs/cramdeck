@@ -228,7 +228,7 @@ try {
   // Match after a Review end panel: its own end panel, with next and back to the set, not Review's.
   await check('match after a review end panel ends with its own panel', async () => {
     const r = await js(`${$}$('rvChip').click();for(let k=0;k<20&&$('done').style.display!=='block';k++){if($('grades').hidden)$('showA').click();q('.grade[data-g="4"]').click();await new Promise((r)=>setTimeout(r,300))}
-      const rvd=$('done').classList.contains('rvd');$('gear').click();q('#modes [data-m=match]').click();await new Promise((r)=>setTimeout(r,200));
+      const rvd=$('done').classList.contains('rvd');$('gear').click();q('#games [data-m=match]').click();await new Promise((r)=>setTimeout(r,200));
       const tiles=qa('#grid .tile');for(const n of new Set(tiles.map((t)=>t.dataset.n))){tiles.filter((t)=>t.dataset.n===n).forEach((t)=>t.click())}await new Promise((r)=>setTimeout(r,300));
       const vis=(x)=>getComputedStyle($(x)).display!=='none'&&!$(x).hidden;return [rvd,$('done').classList.contains('rvd'),vis('nextMode'),vis('toSet'),vis('rvB'),$('more').textContent].join()`);
     return r === 'true,false,true,true,false,play again' || r;
@@ -298,6 +298,14 @@ try {
     await act(`${$}q('.btns .btn').click();`);
     const s = await js(`${$}return !$('st').hidden&&$('ov').hidden&&location.search==='?m=flashcards'`);
     return (f === 'hidden,visible,true' && s === true) || `${f} / ${s}`;
+  });
+  await check('community deck: closing study goes back to the deck page, from its own button and from the front page', async () => {
+    await act(`${$}$('close').click();`); await sleep(500);
+    const a = await js('return location.pathname+location.search');
+    await go('/'); await act(`${$}q('a.try').click();`); await sleep(500);
+    await act(`${$}$('close').click();`); await sleep(500);
+    const b = await js(`${$}return location.pathname+location.search+' '+Boolean(q('form[action$="/save"]'))`);
+    return (a === `/community/${deckId}` && b === `/community/${deckId} true`) || `${a} / ${b}`;
   });
   await check('accounts: a guest studies a community deck and keeps a copy to merge', async () => {
     await send('Network.clearBrowserCookies');

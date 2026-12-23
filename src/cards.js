@@ -7,6 +7,7 @@ import { withMath, renderMath } from './math.js';
 import { VENDOR } from './vendor.js';
 import { band, tabs, foot, FOOT_CSS, FRAME_CSS, FRAME_JS, SHARE_JS, PFP_CSS, ogPic } from './frame.js';
 import { FSRS_JS } from './fsrs.js';
+import { GAMES_CSS, GAMES_JS } from './games.js';
 
 // "<uid>.<id>.<sig>": the same shape as the calendar feed link (src/ics.js), signed per kind of page.
 export const pageLink = async (env, uid, kind, id) => `${env.PUBLIC_URL}/${kind}/${uid}.${id}.${(await hmac(env.STATE_KEY, `page:${kind}:${uid}:${id}`)).slice(0, 32)}`;
@@ -195,9 +196,12 @@ a{color:inherit}
 //   Its review chip (or R) shows the due cards, then new ones, one at a time: show the answer, then again, hard, good or
 //   easy (1 to 4), each with when it comes back. A new card takes steps of 1 and 10 minutes, a forgotten one 10 minutes.
 // - learn: rounds of 7, missed cards first. Each card: pick its definition out of four, then see the definition and
-//   type the term (the other way round with "answer with: term"). A miss moves it down a step
+//   type the term (the other way round with "answer with: term"). When what they would type is a formula, a question or
+//   a sentence (sayIt), the second step is the question alone, show answer, then "still learning" or "know it", which
+//   count as a typed miss and a typed right answer. A miss moves it down a step
 //   and back 2 to 5 cards later; after a typed miss, typing it once unlocks continue; "i was right" overrides.
 // - match: up to 6 pairs on a grid against the clock, a wrong pair adds a second.
+// - play: match, falling cards and clear the board. The last two and the picker are in src/games.js.
 // - test: up to 20 questions mixing multiple choice, true or false and typed, graded on submit, then "retake the ones
 //   you missed" (Quizlet's and Knowt's practice test).
 // A typed miss shows their answer over the right one letter by letter (Anki's comparison). Learn rounds put cards picked
@@ -229,7 +233,7 @@ const renderMath=${renderMath};
 async function deviceMath(){if(!D.cards.some((c)=>/[$][^$]+[$]|[\\\\][(]/.test(c.front+' '+c.back)))return;
 try{const katex=(await import('${VENDOR}/katex.mjs')).default;await import('${VENDOR}/contrib/mhchem.mjs');const l=document.createElement('link');l.rel='stylesheet';l.href='/katex/katex.min.css';document.head.append(l);
 const p=document.createElement('p'),esc=(t)=>{p.textContent=t;return p.innerHTML};for(const c of D.cards){c.fh=renderMath(katex,esc,c.front);c.bh=renderMath(katex,esc,c.back)}
-if($('st').hidden)overview();else if(mode==='flip'&&q[i]!=null){put($('front'),ask(q[i]),askH(q[i]));put($('back'),answer(q[i]),answerH(q[i]))}}catch(e){console.error(e)}}`;
+if($('st').hidden)overview();else if(mode==='flip'&&q[i]!=null){put($('front'),ask(q[i]),askH(q[i]));put($('back'),answer(q[i]),answerH(q[i]))}else if(mode==='learn'&&!busy&&!told&&$('typed').hidden)show()}catch(e){console.error(e)}}`;
 // What a texted deck link says under the title. raw.origin is set only for a deck anyone with the link can open.
 export const deckLine = (n) => `${n} flashcard${n === 1 ? '' : 's'}, free to study, no sign-up`;
 // Sharing a browser-kept set (src/guestshare.js). Nothing is sent before a press. dimpy-share-<set id> holds the link's
@@ -280,9 +284,9 @@ ${CRAM_CSS}
 .card .s.m{font-size:1.08rem}.card .s.sm{font-size:.92rem;line-height:1.4}
 .card .s small{position:absolute;top:.8rem;left:1rem;font-size:.8125rem;letter-spacing:.06em;text-transform:uppercase;opacity:.5}
 .card .b{transform:rotateY(180deg);background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
-.card.learn{cursor:default}.card.learn .f{transition:none}
+.card.say .b p{margin:0 0 .7rem;padding:0 0 .7rem;border-bottom:1px solid color-mix(in srgb,currentColor 25%,transparent);font-size:.95rem;line-height:1.4;opacity:.75;max-width:100%}.card.learn{cursor:default}.card.learn .f{transition:none}
 .card.out-r{transition:transform .22s ease-in,opacity .22s;transform:translateX(120%) rotate(8deg);opacity:0}.card.out-l{transition:transform .22s ease-in,opacity .22s;transform:translateX(-120%) rotate(-8deg);opacity:0}
-.star{position:absolute;top:.55rem;right:.7rem;z-index:2;border:0;background:none;font-size:1.35rem;line-height:1;color:var(--line2);padding:.2rem}.star.on{color:var(--top)}
+.star{position:absolute;top:.55rem;right:.7rem;z-index:2;border:0;background:none;font-size:1.35rem;line-height:1;color:var(--line2);padding:.2rem}.card.on .star{color:color-mix(in srgb,var(--btn-ink) 45%,transparent)}.card .star.on{color:var(--top)}
 .hint{text-align:center;font-size:.8125rem;color:var(--muted2);margin:-.4rem 0 .8rem;min-height:1em}
 .row{display:flex;gap:.6rem}.row button{flex:1;padding:.95rem;border-radius:1rem;border:2px solid var(--ink);font-weight:650;font-size:1rem;background:var(--card);color:var(--ink)}
 .row .go{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
@@ -369,6 +373,7 @@ body.focus{background:var(--paper)}
 .grade .iv{color:var(--ink2);font-size:.8125rem;font-weight:500;font-variant-numeric:tabular-nums}
 .grade .kc{display:none;position:absolute;top:.3rem;right:.3rem;width:1.25rem;height:1.25rem;border-radius:.5rem;background:var(--soft);color:var(--ink2);font-style:normal;font-size:.8125rem;font-weight:600;line-height:1.25rem;text-align:center}
 .grades:focus-visible{outline:none}
+#btns:focus-visible{outline:2px solid var(--ink);outline-offset:4px;border-radius:1rem}
 .grades:focus-visible .grade[data-g="3"]{outline:2px solid var(--ink);outline-offset:2px}
 @media (hover:hover) and (pointer:fine) and (min-width:560px){.grade .kc{display:block}}
 @media (hover:hover) and (pointer:fine){.grade:hover{background-image:linear-gradient(color-mix(in srgb,var(--g-ink) var(--rv-tint-hover),transparent) 0 0)}}
@@ -377,6 +382,7 @@ body.focus{background:var(--paper)}
 #dp{white-space:pre-line}#done:not(.rvd) #rvB,#done.rvd #nextMode,#done.rvd #all{display:none}
 @media (max-width:759px){body.focus.sb #sbar{position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--line)}body.focus.sb .stm{padding-bottom:calc(7rem + env(safe-area-inset-bottom))}body.focus.sb .toast{bottom:calc(6.4rem + env(safe-area-inset-bottom))}}
 @media (orientation:landscape) and (max-height:480px){.grade,#sbar .row button{min-height:var(--rv-btn-h-short)}#sbar .row button{padding-top:.3rem;padding-bottom:.3rem}}
+@media (max-width:759px) and (max-height:480px){.card.say{height:max(8rem,calc(100dvh - 14.5rem))}}
 @media (max-width:300px){.grades{grid-template-columns:repeat(2,1fr)}}
 /* Motion (Ethan, 2026-12-21: "make the transitions on cramdeck more appealing"): the study screen and the set page are each
    shown by taking off their hidden attribute, which starts these again. The card, the match grid, the test and the end
@@ -385,6 +391,7 @@ body.focus{background:var(--paper)}
 #st .fbar,#st .stm{animation:fade-in .3s ease-out backwards}
 #st .card,#st #grid,#st #test,#st #done{animation:rise-in .45s cubic-bezier(.16,1,.3,1) .04s backwards}
 }
+${GAMES_CSS}
 </style></head><body class="frame w-study${nav.signed ? ' has-tabs' : ''}">
 <div id="ov">
 ${band({ signed: nav.signed, me: raw.me || nav.me || null, active: raw.own ? 'sets' : nav.active || '', back: nav.back || null, h1: `<span data-title>${esc(deck.title)}</span>`, sub: `<span id="sub">${deck.cards.length} card${deck.cards.length === 1 ? '' : 's'}${deck.by === 'dimpy' ? ' · made by dimpy' : ''}</span>` })}
@@ -392,7 +399,7 @@ ${band({ signed: nav.signed, me: raw.me || nav.me || null, active: raw.own ? 'se
 <div id="chapHome"><div class="opts-row" id="chaps" role="group" aria-label="chapters to study" hidden></div></div>
 <button class="b1 full" id="go" type="button">study</button>
 ${raw.keep ? '<p class="fine" style="margin:-.2rem 0 .8rem;text-align:center">free, no account needed</p>' : ''}
-<div id="modesHome"><div class="modes" id="modes" role="group" aria-label="study mode"><button data-m="flip" class="on">flashcards</button><button data-m="learn" id="learnBtn">learn</button><button data-m="match" id="matchBtn">match</button><button data-m="test" id="testBtn">test</button></div></div>
+<div id="modesHome"><div class="modes" id="modes" role="group" aria-label="study mode"><button data-m="flip" class="on">flashcards</button><button data-m="learn" id="learnBtn">learn</button><button data-m="play" id="playBtn" aria-controls="games" aria-expanded="false">play</button><button data-m="test" id="testBtn">test</button></div><div class="opts-row" id="games" role="group" aria-label="games" hidden><button class="chip" type="button" data-m="match">match</button><button class="chip" type="button" data-m="fall">falling cards</button><button class="chip" type="button" data-m="board">clear the board</button></div></div>
 ${raw.device ? `<div class="plan keep"><div id="devOnly"><b>this set is only in this browser</b><p>it won't show on your other devices, and clearing your browser data deletes it.</p></div><div id="devShared" hidden><b>you shared a copy of this set</b><p>anyone with the link can study it until <span data-until></span>. your own set and progress are only in this browser.</p></div><a class="b2 sm" href="/dimpyonboarding">sign up free</a></div>` : ''}
 ${raw.link ? `<div class="plan keep" id="gsMine" hidden><div><b>you shared this set</b><p>stopping deletes the copy on our server, and this link ends.</p></div><button class="b2 sm" id="gsStop" type="button">stop sharing</button></div>` : ''}
 <div class="ostats"><div class="stat"><b id="oKnown"></b><div class="meter"><i id="oKnownM"></i></div></div><div class="stat"><b id="oDue"></b><span id="oMin"></span></div>
@@ -422,7 +429,7 @@ ${nav.signed ? tabs(raw.own ? 'sets' : nav.active || '') : ''}
 <div id="study">
 <div class="card" id="card" role="button" tabindex="0" aria-label="flip card"><button class="star" id="star" aria-label="star this card">★</button><div class="f"><div class="s" id="front"></div><div class="s b" id="back"></div></div></div>
 <p class="hint" id="hint"></p>
-<div id="sbar"><div class="row" id="btns"><button id="again">still learning<small id="againIn"></small></button><button class="go" id="got">know it<small id="gotIn"></small></button></div>
+<div id="sbar"><div class="row" id="btns" role="group" aria-label="how well did you know it?" tabindex="-1"><button id="again">still learning<small id="againIn"></small></button><button class="go" id="got">know it<small id="gotIn"></small></button></div>
 <div class="row" id="showRow" hidden><button class="go" id="showA" type="button" aria-keyshortcuts="Space Enter">show answer</button></div>
 <div class="grades" id="grades" role="group" aria-label="how well did you know it?" tabindex="-1" hidden>${[[1, 'again'], [2, 'hard'], [3, 'good'], [4, 'easy']].map(([g, l]) => `<button class="grade" type="button" data-g="${g}" aria-keyshortcuts="${g === 3 ? '3 Space Enter' : g}">${l}<small class="iv"></small><i class="kc" aria-hidden="true">${g}</i></button>`).join('')}</div></div>
 <div id="teach" hidden><button class="link" id="teachOpen">explain it in your own words</button><form class="typed" id="teachForm" hidden style="margin-top:.5rem"><textarea id="teachText" rows="3" maxlength="1200" placeholder="explain it like you're teaching a friend"></textarea><div class="row"><button class="go" id="teachGo">check my explanation</button></div></form><div class="verdict" id="teachOut" hidden style="margin-top:.5rem"></div></div>
@@ -431,6 +438,7 @@ ${nav.signed ? tabs(raw.own ? 'sets' : nav.active || '') : ''}
 <div id="fb" hidden><div class="verdict" id="vd"></div><form class="typed" id="retype" hidden style="margin-top:.6rem"><input id="re" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type it once to lock it in"></form><div class="row" style="margin-top:.6rem"><button type="button" id="right" hidden>i was right</button><button class="go" type="button" id="next">continue</button></div></div>
 </div>
 <div id="grid" class="grid" hidden></div>
+<div id="game" role="group" aria-label="game" tabindex="-1" hidden></div>
 <form id="test" hidden></form>
 <div id="done"><div id="cheer" hidden>${MASCOT}</div><h2 id="dh"></h2><p id="dp"></p>${raw.device ? '<p class="keepit">come back in this browser, or <a href="/dimpyonboarding">sign up free</a> to study on any device.</p>' : raw.keep ? '<p class="keepit"><button class="link" data-keep type="button">sign up free</button> to keep this deck and your progress.</p>' : ''}<div class="row"><button class="go" id="more">keep going with the ones you missed</button><button id="nextMode"></button><button id="all">study all again</button><button id="rvB" type="button">browse cards</button></div><button class="link" id="toSet" type="button">back to the set</button><div id="missedList"></div></div>
 <p class="fine" id="keys"></p>
@@ -454,7 +462,7 @@ let Lv={},seen={},rated={},roundNo=0;
 // A guest deck (a community deck while logged out): at the first saved change a copy of its cards is
 // kept under K-d, off the grade path, so the sets page can add it to their account once they sign in (guestUp).
 // ponytail: when storage is full the copy is not written and that deck stays on this device only.
-const $=(x)=>document.getElementById(x),save=()=>{ver++;localStorage.setItem(K,JSON.stringify(S));if(D.guest&&!save.d){save.d=1;setTimeout(()=>{try{localStorage.setItem(K+'-d',JSON.stringify({title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter}))}))}catch(e){}},0)}push()};
+const $=(x)=>document.getElementById(x),save=()=>{ver++;localStorage.setItem(K,JSON.stringify(S));if(D.guest&&!save.d){save.d=1;setTimeout(()=>{try{localStorage.setItem(K+'-d',JSON.stringify({title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter}))}))}catch(e){}},0)}if(D.exit&&!save.t){save.t=1;const day=new Date().toISOString().slice(0,10);if(localStorage.getItem(K+'-day')!==day){localStorage.setItem(K+'-day',day);fetch(D.exit+'/studied',{method:'POST',keepalive:true}).catch(()=>{})}}push()};
 // Signed in: the owner's set page gets the token (O) from the server, never from the address or storage, so a link
 // they copy to a friend never carries it (older builds kept it in storage; that copy is cleared here). Progress goes
 // up a second after a change and comes back merged (newest review wins, and a review they undid stays undone), so every device they open it on
@@ -486,7 +494,16 @@ const keep=(was,r,g,k=1,cap=0)=>{const o={...r,g,log:[...((was&&was.log)||[]),ca
 const unkeep=(was,t)=>({...(was||{}),log:[...((was&&was.log)||[]),[t,0]].slice(-LOGN)});
 const pushU=(U,e)=>{U.push(e);if(U.length>10)U.shift()};
 const due=(n)=>{const s=S[n];return!s||!s.due||s.due<=Date.now()};
-function spaced(n,ok){const was=S[n]||{},g=ok?3:1;S[n]=keep(was,capIvl(review(was.s?was:null,g,Date.now())),g,0,capDays());save();pace()}
+function spaced(n,ok){const was=S[n]||{},g=ok?3:1;S[n]=keep(was,capIvl(review(was.s?was:null,g,Date.now())),g,0,capDays());save();pace();if(ok)crewCount(n)}
+// A crew's shared goal: card n was just right. Only on a crew's deck while its goal is open (D.count). Each card counts
+// once a day (UTC, as on the server), remembered on this device, and only how many goes up, 3 seconds later or when
+// the page is left. A send that fails goes with the next one, and nothing here can stop or slow studying.
+let ccN=0,ccT=0;
+function crewCount(n){if(!D.count)return;try{const day=new Date().toISOString().slice(0,10),k=K+'-crew';let c=JSON.parse(localStorage.getItem(k)||'null');if(!c||c.day!==day)c={day,n:[]};
+if(c.n.includes(n))return;c.n.push(n);localStorage.setItem(k,JSON.stringify(c));ccN++;if(!ccT)ccT=setTimeout(crewSend,3e3)}catch(e){}}
+function crewSend(){clearTimeout(ccT);ccT=0;const n=Math.min(ccN,50);if(!n)return;ccN-=n;const back=()=>{ccN+=n};
+fetch(location.pathname+'/count',{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({n})}).then((r)=>{if(r.status===429||r.status>=500)back()}).catch(back)}
+if(D.count)document.addEventListener('visibilitychange',()=>{if(document.hidden)crewSend()});
 // The exam date: the student's own pick on this device, else the one exam mode set for this set.
 const examDate=()=>localStorage.getItem(K+'-exam')||D.exam||'';
 // Days are calendar days on this device's clock, starting at midnight, as on the study page (src/studysync.js).
@@ -531,6 +548,9 @@ const nums=(t)=>(norm(t).match(/[0-9]+/g)||[]).join(' ');
 function grade(typed,n,want=answer){const t=norm(typed);if(!t)return 0;const a=want(n),forms=[...new Set([norm(a),bare(a)])].filter(Boolean);
 if(nums(a)&&nums(typed)!==nums(a))return 0;const d=Math.min(...forms.map((f)=>dist(t,f)));if(d===0)return 2;
 if(d>budget(bare(a).length||norm(a).length))return 0;const rival=order.some((x)=>x!==n&&norm(want(x))!==norm(a)&&dist(t,norm(want(x)))<=d);return rival?0:1}
+// What learn can't fairly ask them to type: a formula (drawn, or left as typed because it could not be drawn), a
+// question, or anything over 36 letters, where grade()'s typo allowance stops growing. "$5 and $10" is two prices.
+const sayIt=(n)=>{const t=ask(n);return Boolean(askH(n))||(/[$][^$]+[$]|\\\\[(]/.test(t)&&!/[$][0-9][^$]*[ ][$][0-9]/.test(t))||/[?][ ]*$/.test(t)||(bare(t)||norm(t)).length>36};
 // The typed answer over the right one, letter by letter: letters they typed that aren't in the answer are struck
 // through, letters they left out are marked in the answer. A longest-common-subsequence match, ignoring case.
 function diffView(typed,want){const a=String(typed),b=String(want),A=a.toLowerCase(),B=b.toLowerCase(),m=[];
@@ -546,10 +566,11 @@ function nextText(){const now=Date.now(),dues=D.cards.map((_,n)=>inCh(n)&&S[n]&&
 const t0=new Date();t0.setHours(0,0,0,0);const n=Math.round((Date.parse(first+'T00:00:00')-t0.getTime())/DAY);return k+' card'+(k===1?' comes':'s come')+' back '+(n<=1?'tomorrow':n<7?'in '+n+' days':'on '+new Date(first+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}).toLowerCase())+'.'}
 function knownCount(){return D.cards.filter((_,n)=>S[n]&&S[n].s>=2).length}
 function sub(){$('sub').textContent=N+' card'+(N===1?'':'s')+' · '+knownCount()+' known'+(D.by==='dimpy'?' · made by dimpy':'')}
-if(N<3)$('matchBtn').style.display='none';
 const KEYS={flip:'space flips, arrow keys sort.',
 learn:'pick it, then type it. a typo or two is fine.',
 match:'tap a term, then its match. a wrong pair adds a second.',
+fall:'answer each card before it lands.',
+board:'a right answer earns a piece to place.',
 test:'answers show when you submit.'};
 // Chapters (the names on the cards, in the order they first appear): none picked means the whole set. The pick is kept
 // on this device and holds in every mode; the set's own numbers (known, ready, the exam plan) stay about the whole set.
@@ -565,8 +586,8 @@ function pool(){const p=order.filter((n)=>inCh(n)&&(all||mode!=='flip'||due(n)||
 const askH=(n)=>termFirst?D.cards[n].fh:D.cards[n].bh,answerH=(n)=>termFirst?D.cards[n].bh:D.cards[n].fh;
 function put(el,t,h){if(h){const s=document.createElement('span');s.innerHTML=h;el.append(s)}else el.append(t)}
 function face(el,label,t,h){el.innerHTML='<small>'+label+'</small>';put(el,t,h);size(el,t)}
-function build(list){i=0;known=0;missed=[];U=[];cnt=[0,0,0,0,0];doneN=0;parked=false;clearTimeout(waitT);$('done').classList.remove('rvd');$('toSet').hidden=false;$('cl').className='pill l';sb(false);rvUi();cheer(false);$('missedList').innerHTML='';$('keys').textContent=KEYS[mode];$('chips').style.display=mode==='match'?'none':'';
-$('test').hidden=true;if(mode==='match')return match();if(mode==='test')return test();$('grid').hidden=true;
+function build(list){gameStop();i=0;known=0;missed=[];U=[];cnt=[0,0,0,0,0];doneN=0;parked=false;clearTimeout(waitT);$('done').classList.remove('rvd');$('toSet').hidden=false;$('cl').className='pill l';sb(false);rvUi();cheer(false);$('missedList').innerHTML='';$('keys').textContent=KEYS[mode];$('chips').style.display=mode==='match'?'none':'';
+$('test').hidden=true;if(mode==='match')return match();if(mode==='test')return test();$('grid').hidden=true;if(mode in GAMES)return gameScreen();
 if(mode==='learn'){Lv={};seen={};rated={};roundNo=0;const mc=N>=3;(list||pool()).forEach((n)=>{Lv[n]=mc?0:1});return nextRound()}
 q=list||pool();show()}
 // Learn: rounds of 7, missed cards first, then ones picked right (typed in the very next round), then new ones.
@@ -605,7 +626,7 @@ shown=Boolean(flipped);$('showRow').hidden=shown;$('grades').hidden=!shown;if(sh
 function reveal(){if(shown||cur<0||performance.now()<lockT)return;shown=true;$('card').classList.add('on');$('back').removeAttribute('aria-hidden');$('showRow').hidden=true;$('grades').hidden=false;$('grades').focus({preventScroll:true});say('answer shown. '+answer(cur))}
 function rate(g){if(!shown||cur<0||performance.now()<lockT)return;const n=cur,was=S[n]?JSON.parse(JSON.stringify(S[n])):null,now=Date.now(),r=capIvl(sched(was,g,now));S[n]=keep(was,r,g,1,capDays());
 try{save()}catch(e){if(was)S[n]=was;else delete S[n];say("couldn't save that grade.");return toast("couldn't save that grade.",6000,'try again',()=>rate(g))}
-pushU(U,{n,was,t:now,g,s:r.s});cnt[g]++;doneN++;lockT=performance.now()+250;pace();rvUi();toast('graded '+GN[g]+'.',6000,'undo',undo);rvShow();
+pushU(U,{n,was,t:now,g,s:r.s});if(g>2)crewCount(n);cnt[g]++;doneN++;lockT=performance.now()+250;pace();rvUi();toast('graded '+GN[g]+'.',6000,'undo',undo);rvShow();
 say(GN[g]+'. '+(g===1?'back in ':'next in ')+ivSay(r.due-now)+'. '+(cur<0?$('dh').textContent:($('pos').textContent==='last card'?'last card. ':'card '+$('pos').textContent+'. ')+ask(cur)))}
 // Undo (the top bar, the toast or Z), up to the last 10 grades: the card goes back to exactly what it was, flipped, to
 // grade again, and its review is marked undone so no sync brings it back. Refused if the card changed since (another
@@ -640,17 +661,24 @@ if(on){rvShow();say('review on. '+$('rvDue').textContent+'.')}else{show();toast(
 // when Review goes on, the mode changes, study is pressed on the set page, or "study all again" starts a round.
 const browse=()=>{all=true;setRv(false);brw=true;build()};
 // The next step after a round (idea 2 of the teardown): the mode they have not tried yet this visit, then the next one.
-const NAMES={flip:'flashcards',learn:'learn',match:'match',test:'test'},tried=new Set(['flip']);
-function nextOf(){const a=['flip','learn','match','test'].filter((m)=>m!==mode&&(m!=='match'||N>=3));return a.find((m)=>!tried.has(m))||a[0]}
-function setMode(m){mode=m;brw=false;tried.add(m);[...$('modes').children].forEach((b)=>{b.className=b.dataset.m===m?'on':''});clearInterval(timer);build();scrollTo(0,0);
+const NAMES={flip:'flashcards',learn:'learn',match:'match',fall:'falling cards',board:'clear the board',test:'test'},tried=new Set(['flip']);
+function nextOf(){const a=['flip','learn','match','test','fall','board'].filter((m)=>m!==mode&&playable(m));return a.find((m)=>!tried.has(m))||a[0]}
+function setMode(m){mode=m;brw=false;tried.add(m);markMode(m);clearInterval(timer);build();scrollTo(0,0);
 if(!$('st').hidden){rise($('card'),$('grid'),$('test'),$('done'));$('mName').textContent=NAMES[m];localStorage.setItem(K+'-mode',m);modeSend=m;push();history.replaceState({st:true},'','?m='+MURL[m])}}
 function missedList(list){const box=$('missedList');box.innerHTML='';if(!list.length)return;const h=document.createElement('p');h.className='mh';h.textContent='the ones you missed';box.append(h);
 [...new Set(list)].forEach((n)=>{const r=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span');r.className='trow mrow';put(a,D.cards[n].front,D.cards[n].fh);put(b,D.cards[n].back,D.cards[n].bh);r.append(a,b);box.append(r)})}
 function ladder(main){const nm=nextOf(),b=$('nextMode');b.textContent='next: '+NAMES[nm];b.onclick=()=>setMode(nm);b.className=main?'':'go';
 if(examDate()&&daysLeft()>0)$('dp').textContent+=' about '+readiness()+'% ready for the exam.'}
-function show(){if(mode==='flip'&&rv)return rvShow();
+// Learn's second step for a sayIt card: the question alone, show answer (or a tap on the card), then how it went. told
+// is whether the answer is out. The short lock keeps a double tap from pressing what comes up under the finger.
+let told=false;const saying=()=>mode==='learn'&&i<q.length&&Lv[q[i]]===1&&sayIt(q[i]);
+function sayShow(n){sb(true);$('showRow').hidden=false;$('back').setAttribute('aria-hidden','true');$('again').firstChild.data='still learning';$('got').firstChild.data='know it';$('again').disabled=false;$('againIn').textContent=$('gotIn').textContent='';
+lockT=performance.now()+250;if(!$('st').hidden){$('showA').focus({preventScroll:true});say(ask(n))}}
+function tell(){if(told||performance.now()<lockT)return;told=true;lockT=performance.now()+250;const n=q[i],h=document.createElement('p');put(h,ask(n),askH(n));$('back').querySelector('small').after(h);$('card').classList.add('on');$('back').removeAttribute('aria-hidden');$('showRow').hidden=true;$('btns').hidden=false;$('btns').focus({preventScroll:true});say('answer shown. '+answer(q[i]))}
+function sayDone(ok){if(told&&saying()&&performance.now()>=lockT)step(ok)}
+function show(){told=false;if(mode==='flip'&&rv)return rvShow();
 $('done').classList.remove('rvd');$('toSet').hidden=false;$('cl').className='pill l';$('back').removeAttribute('aria-hidden');$('showRow').hidden=$('grades').hidden=true;rvUi();
-const c=$('card'),f=c.querySelector('.f');c.className='card'+(mode==='learn'?' learn':'');f.style.transition='none';void f.offsetWidth;f.style.transition='';busy=false;
+const c=$('card'),f=c.querySelector('.f');c.className='card'+(saying()?' say':mode==='learn'?' learn':'');f.style.transition='none';void f.offsetWidth;f.style.transition='';busy=false;
 ['btns','opts','typed','fb','retype'].forEach((x)=>$(x).hidden=true);
 const has=i<q.length;$('done').style.display=has?'none':'block';$('study').style.display=has?'':'none';sb(mode==='flip'&&has);sub();
 if(mode==='learn'){const t=Object.keys(Lv).length,m=Object.values(Lv).filter((v)=>v>=2).length;$('bar').style.width=(t?Math.round(100*m/t):100)+'%';$('pos').textContent=t&&m<t?'round '+roundNo:'';$('cl').textContent='learning '+(t-m);$('ck').textContent='mastered '+m;
@@ -663,18 +691,19 @@ const n=q[i];seen[n]=roundNo||1;face($('front'),termFirst?'term':'definition',as
 $('star').className='star'+(S[n]&&S[n].star?' on':'');
 $('teach').hidden=!(D.teach&&O&&mode==='flip');$('teachForm').hidden=true;$('teachOut').hidden=true;$('teachText').value='';
 if(mode==='flip'){$('btns').hidden=false;$('hint').textContent='tap to flip. swipe right if you knew it, left if not';$('again').firstChild.data=brw?'previous':'still learning';$('got').firstChild.data=brw?'next':'know it';$('again').disabled=brw&&!i;$('againIn').textContent=brw?'':backIn(nextIvl(n,1));$('gotIn').textContent=brw?'':backIn(nextIvl(n,3));return}
-if(Lv[n]<1||askH(n)){$('opts').hidden=false;$('hint').textContent='pick the answer';choices(n)}else{face($('front'),termFirst?'definition':'term',answer(n),answerH(n));$('typed').hidden=false;$('ans').placeholder='type the '+(termFirst?'term':'definition');$('ans').value='';setTimeout(()=>$('ans').focus(),50)}}
-// Wrong choices: other cards' answers, never one equal to or inside the right one, closest in length and words, a bit random.
-function choices(n){const a=answer(n),na=norm(a),wa=new Set(na.split(' '));
+if(saying())return sayShow(n);
+if(Lv[n]<1){$('opts').hidden=false;$('hint').textContent='pick the answer';choices(n)}else{face($('front'),termFirst?'definition':'term',answer(n),answerH(n));$('typed').hidden=false;$('ans').placeholder='type the '+(termFirst?'term':'definition');$('ans').value='';setTimeout(()=>$('ans').focus(),50)}}
+// Wrong choices, for learn and the games: other cards' answers, never one equal to or inside the right one, closest in length and words, a bit random.
+function wrongs(n,ok=()=>true){const a=answer(n),na=norm(a),wa=new Set(na.split(' '));
 const score=(x)=>{const b=norm(answer(x));return-Math.abs(b.length-na.length)/Math.max(na.length,1)+b.split(' ').filter((w)=>wa.has(w)).length*0.15+Math.random()*0.3};
-const others=order.filter((x)=>{const b=norm(answer(x));return x!==n&&b&&b!==na&&!na.includes(b)&&!b.includes(na)}).map((x)=>[x,score(x)]).sort((p,r)=>r[1]-p[1]);
-const picked=[];const used=new Set();for(const [x] of others){const b=norm(answer(x));if(used.has(b))continue;used.add(b);picked.push(x);if(picked.length===3)break}
-const p=shuffle(picked.concat(n));$('opts').innerHTML='';p.forEach((x,k)=>{const b=document.createElement('button');b.innerHTML='<i>'+(k+1)+'</i>';put(b,answer(x),answerH(x));b.onclick=()=>pick(b,x===n,p.indexOf(n));$('opts').append(b)})}
+const others=order.filter((x)=>{const b=norm(answer(x));return x!==n&&ok(x)&&b&&b!==na&&!na.includes(b)&&!b.includes(na)}).map((x)=>[x,score(x)]).sort((p,r)=>r[1]-p[1]);
+const picked=[];const used=new Set();for(const [x] of others){const b=norm(answer(x));if(used.has(b))continue;used.add(b);picked.push(x);if(picked.length===3)break}return picked}
+function choices(n){const p=shuffle(wrongs(n).concat(n));$('opts').innerHTML='';p.forEach((x,k)=>{const b=document.createElement('button');b.innerHTML='<i>'+(k+1)+'</i>';put(b,answer(x),answerH(x));b.onclick=()=>pick(b,x===n,p.indexOf(n));$('opts').append(b)})}
 function pick(b,ok,r){if(busy)return;busy=true;b.className=ok?'right':'wrong';if(!ok)$('opts').children[r].className='right';setTimeout(()=>step(ok),ok?500:1300)}
-// A right answer moves a card up a step (picked, then typed = mastered); a miss moves it down one and brings it back
+// A right answer moves a card up a step (picked, then typed or said = mastered); a miss moves it down one and brings it back
 // 2 to 5 cards later in this round. Spaced review gets one rating per card per session: Again at its first miss,
 // Good when mastered with no miss.
-function step(ok){const n=q[i];if(ok){Lv[n]=Math.min(2,Lv[n]+(askH(n)?2:1));if(Lv[n]===2&&!rated[n]){rated[n]=1;spaced(n,true)}}
+function step(ok){const n=q[i];if(ok){Lv[n]=Math.min(2,Lv[n]+1);if(Lv[n]===2){crewCount(n);if(!rated[n]){rated[n]=1;spaced(n,true)}}}
 else{Lv[n]=Math.max(N>=3?0:1,Lv[n]-1);if(!rated[n]){rated[n]=1;spaced(n,false)}q.splice(Math.min(i+2+Math.floor(Math.random()*4),q.length),0,n)}i++;show()}
 function verdict(score,typed){const n=q[i],ok=score>0;busy=true;$('typed').hidden=true;$('fb').hidden=false;$('right').hidden=ok||!typed;$('vd').className='verdict '+(ok?'good':'bad');$('vd').innerHTML='';
 const head=document.createElement('div');head.textContent=ok?(score===2?'got it':'close enough. it is:'):(typed?'not quite. the answer:':'the answer:');$('vd').append(head);
@@ -730,11 +759,12 @@ $('grid').hidden=true;$('done').style.display='block';cheer(!best||t<best);$('dh
 else{pen+=1;[a,b].forEach((x)=>{x.classList.add('bad');setTimeout(()=>x.classList.remove('bad'),450)})}}
 function mark(ok){if(brw){i+=ok?1:-1;return show()}const n=q[i];spaced(n,ok);if(ok)known++;else missed.push(n);i++;show()}
 function fly(ok){if(busy||i>=q.length||mode!=='flip'||(brw&&!ok&&!i))return;busy=true;$('card').classList.add(ok?'out-r':'out-l');setTimeout(()=>mark(ok),200)}
-const flip=()=>{if(mode!=='flip')return;if(rv&&!shown)return reveal();$('card').classList.toggle('on')};
+const flip=()=>{if(saying()){if(!told)return tell()}else if(mode!=='flip')return;else if(rv&&!shown)return reveal();$('card').classList.toggle('on')};
 $('card').onclick=flip;$('star').onclick=(e)=>{e.stopPropagation();const n=mode==='flip'&&rv?cur:q[i],s=S[n]||{};s.star=!s.star;S[n]=s;save();$('star').className='star'+(s.star?' on':'')};
 let x0=null;$('card').addEventListener('touchstart',(e)=>{x0=e.touches[0].clientX},{passive:true});
 $('card').addEventListener('touchend',(e)=>{if(x0===null||mode!=='flip'||rv)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>70){e.preventDefault();fly(dx>0)}});
 document.onkeydown=(e)=>{if(['TEXTAREA','INPUT'].includes(e.target.tagName)||(e.target.closest&&e.target.closest('button,a,select,summary')&&(e.key===' '||e.key==='Enter'))||$('st').hidden||document.querySelector('dialog[open]'))return;if(e.key==='Escape'){$('close').click();return}
+if(saying()){if(e.repeat||e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key===' '||e.key==='Enter'){e.preventDefault();tell()}else if(e.key==='1'||e.key==='2')sayDone(e.key==='2');return}
 if(mode==='learn'){if(!$('opts').hidden&&/^[1-4]$/.test(e.key)){const b=$('opts').children[Number(e.key)-1];if(b)b.click()}else if(e.key==='Enter'&&!$('fb').hidden&&!$('next').disabled){e.preventDefault();$('next').click()}return}
 if(mode!=='flip')return;const k=e.key.toLowerCase(),cm=e.ctrlKey||e.metaKey;
 if(rv&&k==='z'&&!e.shiftKey&&!e.repeat&&!e.altKey){e.preventDefault();return undo()}
@@ -748,15 +778,15 @@ $('teachForm').onsubmit=async(e)=>{e.preventDefault();const t=$('teachText').val
 try{const r=await fetch((D.api||location.pathname)+'/teach',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({o:O,n:q[i],text:t})});const j=r.ok?await r.json():null;
 const why={week:'that was your 5th this week on free. basic and high have no limit.',day:'that is the most for today. try again tomorrow.',off:'not available yet.',short:'say a bit more.'};
 if(j&&j.ok){o.className='verdict '+(j.score===2?'good':j.score===1?'part':'bad');o.textContent=(j.score===2?'you got it. ':j.score===1?'partly. ':'not quite. ')+j.feedback}else o.textContent=(j&&why[j.why])||'could not check that right now. try again in a bit.'}catch(err){o.textContent='could not check that right now. try again in a bit.'}$('teachGo').disabled=false};
-$('got').onclick=()=>fly(true);$('again').onclick=()=>fly(false);
-$('rvChip').onclick=()=>setRv(!rv,true);$('showA').onclick=reveal;$('undo').onclick=undo;$('rvB').onclick=browse;$('grades').onclick=(e)=>{const b=e.target.closest('.grade');if(b)rate(Number(b.dataset.g))};
+$('got').onclick=()=>mode==='learn'?sayDone(true):fly(true);$('again').onclick=()=>mode==='learn'?sayDone(false):fly(false);
+$('rvChip').onclick=()=>setRv(!rv,true);$('showA').onclick=()=>mode==='learn'?tell():reveal();$('undo').onclick=undo;$('rvB').onclick=browse;$('grades').onclick=(e)=>{const b=e.target.closest('.grade');if(b)rate(Number(b.dataset.g))};
 $('all').onclick=()=>{all=true;brw=false;build()};
 $('reset').onclick=()=>{if(!confirm('reset your progress on this set?'))return;for(const k in S)S[k]={star:S[k].star};resetSend=Date.now();save();all=false;build()};
 $('stars').onclick=()=>{onlyStar=!onlyStar;$('stars').classList.toggle('on',onlyStar);all=onlyStar||all;build()};
 $('side').onclick=()=>{termFirst=!termFirst;$('side').textContent='answer with: '+(termFirst?'definition':'term');$('side').classList.toggle('on',!termFirst);if(brw)show();else build(mode==='flip'?q.slice(i):undefined)};
 if($('visChip'))$('visChip').onclick=()=>{const p=$('visPanel'),open=p.hidden;p.hidden=!open;$('visChip').setAttribute('aria-expanded',String(open));$('visChip').classList.toggle('on',open)};
 $('shuf').onclick=()=>{shuffled=!shuffled;$('shuf').classList.toggle('on',shuffled);if(shuffled)shuffle(order);else order.sort((a,b)=>a-b);build()};
-$('modes').onclick=(e)=>{const m=e.target.dataset&&e.target.dataset.m;if(!m)return;if($('st').hidden)return start(m);$('gearDlg').close();if(m!==mode)setMode(m)};
+$('modes').onclick=(e)=>{const m=e.target.dataset&&e.target.dataset.m;if(!m)return;if(m==='play'){if($('st').hidden)return pickGame(lastGame());mark(lastGame());if(!isGame(mode))$('games').querySelectorAll('.on').forEach((b)=>{b.className='chip';b.setAttribute('aria-pressed','false')});return}if($('st').hidden)return start(m);$('gearDlg').close();if(m!==mode)setMode(m)};
 $('planBtn').onclick=()=>{const o=$('planPanel').hidden;$('planPanel').hidden=!o;$('planBtn').setAttribute('aria-expanded',String(o))};
 $('finalChip').onclick=()=>{const p=P();p.final=p.final===false;setP(p);pace();build()};
 $('catchYes').onclick=()=>{setP({...P(),goal:perNow});pace()};$('catchNo').onclick=()=>{setP({...P(),snooze:localDay()});pace()};
@@ -767,10 +797,11 @@ const flat=(s)=>s.split(TAB).join(' ').split(NL).join(' '),lines=(f=flat)=>D.car
 const BS=String.fromCharCode(92),ankiMath=(s)=>flat(s).replace(/[$][$]([^$]+)[$][$]/g,(_,m)=>BS+'['+m+BS+']').replace(/[$]([^$]+?)[$]/g,(_,m)=>BS+'('+m+BS+')');
 $('anki').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['#separator:tab'+NL+'#html:false'+NL+lines(ankiMath)+NL],{type:'text/plain'}));a.download=(D.title.replace(/[^a-z0-9 ]+/gi,'').replace(/ +/g,' ').trim()||'cramdeck')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};
 $('exp').onclick=()=>{$('out').hidden=false;const t=lines();$('ta').value=t;$('ta').select();navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>{toast('copied. paste it into quizlet or knowt')},()=>{})};
-// The overview and the focus screen. ?m= in the address says which: flashcards, learn, match, test, or last (the mode
+${GAMES_JS}
+// The overview and the focus screen. ?m= in the address says which: flashcards, learn, match, fall, board, test, or last (the mode
 // used last on this device). The close button and the back gesture return to the overview.
-const MURL={flip:'flashcards',learn:'learn',match:'match',test:'test'},UMODE={flashcards:'flip',learn:'learn',match:'match',test:'test'};
-const lastMode=()=>{const m=localStorage.getItem(K+'-mode');return MURL[m]&&(m!=='match'||N>=3)?m:'flip'};
+const MURL={flip:'flashcards',learn:'learn',match:'match',fall:'fall',board:'board',test:'test'},UMODE={flashcards:'flip',learn:'learn',match:'match',fall:'fall',board:'board',test:'test'};
+const lastMode=()=>{const m=localStorage.getItem(K+'-mode');return MURL[m]&&playable(m)?m:'flip'};
 // Going into the study screen and back fades one into the other (the browser's view transition, where it has one) and the
 // new screen rises into place (the CSS above), instead of cutting. Only a tap or click does that. The first draw of the page
 // and the back gesture swap at once: the browser animates a back gesture itself. Reduced motion swaps at once too.
@@ -778,24 +809,26 @@ const calm=matchMedia('(prefers-reduced-motion:reduce)');let swapSoft=false,draw
 function rise(...els){if(calm.matches)return;els.forEach((e)=>{if(e&&e.offsetParent&&e.animate)e.animate([{opacity:0,transform:'translateY(.75rem)'},{opacity:1,transform:'none'}],{duration:380,easing:'cubic-bezier(.16,1,.3,1)'})})}
 function view(st,toHistory){const soft=swapSoft||toHistory;swapSoft=false;
 const swap=()=>{$('ov').hidden=st;$('st').hidden=!st;document.body.classList.toggle('focus',st);
-if(st){$('chapGear').append($('chaps'));$('modesGear').append($('modes'));$('chipsGear').append($('chips'));$('mName').textContent=NAMES[mode];localStorage.setItem(K+'-mode',mode);modeSend=mode;push()}else{$('chapHome').append($('chaps'));$('modesHome').append($('modes'));$('chipsHome').append($('chips'));U=[];parked=false;clearTimeout(waitT);overview()}
+if(st){$('chapGear').append($('chaps'));$('modesGear').append($('modes'),$('games'));markMode(mode);$('chipsGear').append($('chips'));$('mName').textContent=NAMES[mode];localStorage.setItem(K+'-mode',mode);modeSend=mode;push();gameFocus()}else{clearInterval(timer);gameStop();$('chapHome').append($('chaps'));$('modesHome').append($('modes'),$('games'));$('chipsHome').append($('chips'));U=[];parked=false;clearTimeout(waitT);overview()}
 scrollTo(0,0)};
 if(drawn&&soft&&document.startViewTransition&&!calm.matches){const h=document.documentElement,t=(h.classList.add('vt-focus'),document.startViewTransition(swap));t.ready.catch(()=>{});t.finished.catch(()=>{}).then(()=>h.classList.remove('vt-focus'))}else swap();
 if(toHistory)history.pushState({st},'',st?'?m='+MURL[mode]:location.pathname)}
-function start(m){brw=false;if(m!==mode)setMode(m);else build();view(true,true)}
+function start(m){brw=false;sel=null;if(m!==mode)setMode(m);else build();view(true,true)}
 // Due counts cards studied before and due now; cards never studied are counted as new, not due.
 function overview(){const k=knownCount(),d=D.cards.filter((_,n)=>dueNow(n)).length,nw=D.cards.filter((_,n)=>isNew(n)).length;$('oKnown').innerHTML='';$('oKnown').append(k+' ');const s1=document.createElement('small');s1.textContent='of '+N+' known';$('oKnown').append(s1);$('oKnownM').style.width=Math.round(100*k/Math.max(1,N))+'%';
 $('oDue').innerHTML='';$('oDue').append(d+' ');const s2=document.createElement('small');s2.textContent='due';$('oDue').append(s2);$('oMin').textContent=d?'about '+Math.max(1,Math.round(d/3))+' minute'+(Math.max(1,Math.round(d/3))===1?'':'s'):'nothing due. '+(nw?nw+' new card'+(nw===1?'':'s')+' to learn.':nextText()||'come back later.');
 const on=examDate()&&daysLeft()>0,rb=$('oReadyB');rb.innerHTML='';rb.append(on?readiness()+'% ':'no exam ');const s3=document.createElement('small');s3.textContent=on?'ready':'yet';rb.append(s3);
 $('oReady').textContent=on?'':examDate()?'that exam has passed. pick the next one.':'add your exam date and cramdeck paces you to it.';
-$('go').textContent='study'+(picked.size?(picked.size===1?' this chapter':' '+picked.size+' chapters'):'')+': '+NAMES[lastMode()];chapters();terms()}
+const pick=sel||lastMode();markMode(pick);$('go').textContent=(isGame(pick)?'play':'study')+(picked.size?(picked.size===1?' this chapter':' '+picked.size+' chapters'):'')+(isGame(pick)?' ':': ')+NAMES[pick];chapters();terms()}
 function terms(){const box=$('terms');box.innerHTML='';const g={learn:[],none:[],known:[]};D.cards.forEach((_,n)=>{if(!inCh(n))return;const s=S[n];(s&&s.s>=2?g.known:s&&s.s?g.learn:g.none).push(n)});const studied=g.learn.length+g.known.length>0;
 [['learn','still learning'],['none','not studied yet'],['known','known']].forEach(([k,label])=>{if(!g[k].length)return;if(studied){const h=document.createElement('h3');h.className='tg '+k;h.textContent=label+' ('+g[k].length+')';box.append(h)}
 g[k].forEach((n)=>{const r=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span'),st=document.createElement('button');r.className='trow';put(a,D.cards[n].front,D.cards[n].fh);put(b,D.cards[n].back,D.cards[n].bh);
 const on=Boolean(S[n]&&S[n].star);st.type='button';st.className='tstar'+(on?' on':'');st.textContent='★';st.setAttribute('aria-label','star this card');st.setAttribute('aria-pressed',String(on));st.onclick=()=>{const s=S[n]||{};s.star=!s.star;S[n]=s;save();terms()};r.append(a,b,st);box.append(r)})});$('tCount').textContent='('+(g.learn.length+g.none.length+g.known.length)+')'}
-$('go').onclick=()=>start(lastMode());
-$('close').onclick=()=>{swapSoft=true;if(history.state&&history.state.st&&history.length>1)history.back();else{view(false,false);history.replaceState({st:false},'',location.pathname)}};
-$('toSet').onclick=()=>$('close').click();$('gear').onclick=()=>$('gearDlg').showModal();
+$('go').onclick=()=>start(sel||lastMode());
+// Opened straight on a card from a community deck: closing leads back to the deck's page, where it can be saved.
+let out='';
+$('close').onclick=()=>{if(out){if(history.length>1&&document.referrer===location.origin+out)history.back();else location.replace(out);return}swapSoft=true;if(history.state&&history.state.st&&history.length>1)history.back();else{view(false,false);history.replaceState({st:false},'',location.pathname)}};
+$('toSet').onclick=()=>$('close').click();$('gear').onclick=()=>{markMode(mode);$('gearDlg').showModal()};
 if($('shareBtn'))$('shareBtn').onclick=shareForm($('shareDlg'),$('shareFor'),()=>[D.title,N]);
 // A signed-in viewer of someone's share link: "save to my sets" adds the deck to their own account with the progress
 // made in this browser (POST /merge, the sign-in cookie says whose). Never by itself. Then this browser's copy goes.
@@ -807,7 +840,7 @@ b.disabled=false;toast(j&&j.why==='full'?'you have 40 sets, the most an account 
 // adds it with the progress once they are signed in (src/studyhome.js guestUp).
 document.querySelectorAll('[data-keep]').forEach((b)=>{b.onclick=()=>{try{localStorage.setItem(K+'-d',JSON.stringify({keep:1,from:location.pathname.split('/')[2],title:D.title,cards:D.cards.map((c)=>({front:c.front,back:c.back,chapter:c.chapter}))}))}catch(e){return toast('this browser has no room to keep the deck. sign in, then open it again to save it.',8000)}
 save.d=1;location.assign('/dimpyonboarding')}});
-addEventListener('popstate',(e)=>{const st=Boolean(e.state&&e.state.st);if(st!==!$('st').hidden)view(st,false)});
+addEventListener('popstate',(e)=>{const st=Boolean(e.state&&e.state.st);if(st!==!$('st').hidden){if(st&&isGame(mode))build();view(st,false)}});
 ${raw.link ? `${GPOST_JS}
 ${LINK_JS}` : ''}${raw.device ? `${GPOST_JS}
 ${GSHARE_JS}
@@ -815,7 +848,7 @@ $('delBtn').onclick=()=>{gsDraw();$('delDlg').showModal()};$('delYes').onclick=a
 // Edited, deleted or moved to an account in another tab: start again from what is stored, never save over it.
 addEventListener('storage',(e)=>{if(e.key===null||e.key===K+'-d')location.reload()});addEventListener('pageshow',(e)=>{if(e.persisted)location.reload()});` : ''}
 pace();build();syncNote(Boolean(O));sync();
-{const m0=M0==='last'?lastMode():UMODE[M0];history.replaceState({st:false},'',D.short||location.pathname);if(m0&&(m0!=='match'||N>=3)){if(m0!==mode)setMode(m0);view(true,true)}else view(false,false)}
+{const m0=M0==='last'?lastMode():UMODE[M0];history.replaceState({st:false},'',D.short||location.pathname);if(m0&&playable(m0)){if(m0!==mode)setMode(m0);if(D.exit){out=D.exit;view(true,false);history.replaceState({st:true},'','?m='+MURL[mode])}else view(true,true)}else view(false,false)}
 drawn=true;
 window.addEventListener('online',sync);addEventListener('online',netUi);addEventListener('offline',()=>{netUi();if(mode==='flip'&&rv&&!$('st').hidden)say('offline. grades save on this device.')});
 setInterval(()=>{if(!$('st').hidden)rvUi()},6e4);if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});

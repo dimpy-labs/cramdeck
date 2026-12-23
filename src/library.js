@@ -21,7 +21,9 @@ export const cleanName = (t) => [...String(t || '').replace(/[\u0000-\u001F\u007
 // Our own decks: the accounts in OFFICIAL_UIDS (ids, separated by commas) publish as "Cramdeck" with our mark. It is
 // decided as a deck is read, so the rows, and that person's own profile and crews, keep their own name.
 const isOurs = (uids, uid) => Boolean(uid) && String(uids || '').split(',').some((x) => x.trim() === uid);
-const credit = (r, uids) => (isOurs(uids, r.owner) ? { ...r, author: 'Cramdeck', pic: '/img/study-icon.png' } : r);
+const credit = (r, uids) => (isOurs(uids, r.owner) ? { ...r, author: 'Cramdeck', pic: '/img/study-icon.png', checked: r.owner === STARTER } : r);
+// The starter decks' made-up account (scripts/publish-decks.mjs): every one of their cards was checked twice, so they say so.
+const STARTER = 'cramdeck';
 // Nobody else is called Cramdeck: any name with it inside, however it is spaced, accented or spelled ("Cr4m-Deck team").
 const ALIKE = { 3: 'e', 4: 'a', '@': 'a', '\u0430': 'a', '\u0441': 'c', '\u0435': 'e', '\u043A': 'k', '\u043C': 'm' }; // the last five are Cyrillic
 const NO_NAME = 'a cramdeck student';
@@ -84,7 +86,7 @@ export async function search(db, q, { s = '', sort = 'saved', limit = 30, offici
   const subj = clean(s, 40).toLowerCase();
   const where = [...words.map(() => '(lower(title) LIKE ? OR lower(subject) LIKE ?)'), ...(subj ? ['lower(subject) = ?'] : [])].join(' AND ');
   const args = [...words.flatMap((w) => [`%${w.replace(/[%_]/g, '')}%`, `%${w.replace(/[%_]/g, '')}%`]), ...(subj ? [subj] : [])];
-  const r = await db.prepare(`SELECT id, owner, title, subject, n, author, pic, saves FROM library WHERE hidden = 0${where ? ` AND ${where}` : ''} ORDER BY ${sort === 'new' ? 'at DESC' : 'saves DESC, at DESC'} LIMIT ${Math.min(Math.max(Number(limit) || 30, 1), 300) + 1}`).bind(...args).all();
+  const r = await db.prepare(`SELECT id, owner, title, subject, n, author, pic, saves, at FROM library WHERE hidden = 0${where ? ` AND ${where}` : ''} ORDER BY ${sort === 'new' ? 'at DESC' : 'saves DESC, at DESC'} LIMIT ${Math.min(Math.max(Number(limit) || 30, 1), 300) + 1}`).bind(...args).all();
   return (r.results || []).map((x) => { const { owner, ...row } = credit(x, official); return row; });
 }
 // The most common subjects, with how many decks each has, for the filter chips.
@@ -98,6 +100,28 @@ export async function getDeck(db, id, official = '') {
   const r = /^[0-9a-f]{12}$/.test(id) ? await db.prepare('SELECT * FROM library WHERE id = ? AND hidden = 0').bind(id).first() : null;
   if (!r) return null;
   try { return { ...credit(r, official), cards: JSON.parse(r.cards) }; } catch { return null; }
+}
+// How often a deck is studied: one total per deck per day (UTC), never who. A browser says so once a day, when someone
+// answers a card (src/cards.js). Days older than a month go as a new one starts.
+const DAY = 86400000, day = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+export async function countStudied(db, id) {
+  const r = await db.prepare('INSERT INTO library_days (id, day, n) VALUES (?, ?, 1) ON CONFLICT (id, day) DO UPDATE SET n = n + 1 RETURNING n').bind(id, day()).first();
+  if (r?.n === 1) await db.prepare('DELETE FROM library_days WHERE day < ?').bind(day(Date.now() - 30 * DAY)).run();
+}
+// The label on a deck's tile, all from real counts: trending (the 3 most studied this week, from 5 up), studied today or
+// this week (from 3 up), or new (the 6 newest, for a week). Returns { deck id: words }.
+export async function trends(db) {
+  const out = {};
+  try {
+    for (const r of (await db.prepare('SELECT id FROM library WHERE hidden = 0 AND at > ? ORDER BY at DESC LIMIT 6').bind(Date.now() - 7 * DAY).all()).results) out[r.id] = 'new';
+    const rows = (await db.prepare('SELECT d.id, sum(d.n) AS week, sum(CASE WHEN d.day = ? THEN d.n ELSE 0 END) AS today FROM library_days d JOIN library l ON l.id = d.id WHERE l.hidden = 0 AND d.day > ? GROUP BY d.id ORDER BY week DESC').bind(day(), day(Date.now() - 7 * DAY)).all()).results;
+    rows.forEach((r, i) => {
+      if (i < 3 && r.week >= 5) out[r.id] = `trending, ${r.week}× this week`;
+      else if (r.today >= 3) out[r.id] = `studied ${r.today}× today`;
+      else if (r.week >= 3) out[r.id] = `studied ${r.week}× this week`;
+    });
+  } catch (e) { console.error(`trends failed: ${e?.message || ''}`); }
+  return out;
 }
 export async function countSave(db, id, by) {
   const r = await db.prepare('INSERT OR IGNORE INTO library_saves (id, by) VALUES (?, ?)').bind(id, by).run();

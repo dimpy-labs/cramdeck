@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS library (id TEXT PRIMARY KEY, owner TEXT NOT NULL, se
 CREATE INDEX IF NOT EXISTS library_owner ON library (owner);
 CREATE TABLE IF NOT EXISTS library_saves (id TEXT NOT NULL, by TEXT NOT NULL, PRIMARY KEY (id, by));
 CREATE TABLE IF NOT EXISTS library_reports (id TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (id, by));
+-- How many times each deck was studied on each day: totals only, never who, kept for a month (src/library.js trends).
+CREATE TABLE IF NOT EXISTS library_days (id TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (id, day));
 -- Cramdeck crews (Ethan, 2026-11-19: "communities you can build with like study groups and classes", named "Crews"):
 -- private groups joined by an invite link or a 6-letter code, 50 members at most. Members' display names and pictures,
 -- the decks they add (cards included) and, for those who opt in, cards studied in the last 7 days. Only members see a
@@ -24,6 +26,12 @@ CREATE INDEX IF NOT EXISTS crew_members_uid ON crew_members (uid);
 CREATE TABLE IF NOT EXISTS crew_decks (id TEXT PRIMARY KEY, crew TEXT NOT NULL, owner TEXT NOT NULL, set_id TEXT NOT NULL,
   title TEXT NOT NULL, cards TEXT NOT NULL, n INTEGER NOT NULL, at INTEGER NOT NULL, UNIQUE (crew, owner, set_id));
 CREATE INDEX IF NOT EXISTS crew_decks_owner ON crew_decks (owner);
+-- A crew's shared goal: how many cards to clear together, and the crew's one total. crew_counts is only for the daily
+-- limit: how many cards of one deck a member got right on one day (UTC). Its rows go once that day is over, and at once
+-- when the member leaves or is removed, their account is deleted, the goal ends or the crew ends (src/crews.js).
+CREATE TABLE IF NOT EXISTS crew_goals (crew TEXT PRIMARY KEY, target INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS crew_counts (day TEXT NOT NULL, crew TEXT NOT NULL, uid TEXT NOT NULL, deck TEXT NOT NULL,
+  n INTEGER NOT NULL, PRIMARY KEY (day, crew, uid, deck));
 -- Short share links (cramdeck.fyi/s/<code>): which account's set a code opens, and until when. A row goes when sharing
 -- stops, the link expires, or the set or account is deleted (src/cards.js). opens and saves are totals only (never who),
 -- and go with the row. A database made before them needs these two lines, once:

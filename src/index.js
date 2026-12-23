@@ -13,8 +13,8 @@ import { vendorAsset, VENDOR } from './vendor.js';
 import { IMPORTER_JS } from './importer.js';
 import { mcpRoute, MCP_COOKIE, dropReturn } from './mcp.js';
 import { makeGuest, updateGuest, stopGuest, readGuest, reportGuest } from './guestshare.js';
-import { search, subjects, listed, getDeck, countSave, report, tellReport, cleanName, HIDE_AT } from './library.js';
-import { myCrews, isMember, getCrew, crewByCode, crewPage, makeCrew, joinCrew, addDeck, getDeck as crewDeck, removeDeck, setExam, leave, removeMember, endCrew } from './crews.js';
+import { search, subjects, listed, getDeck, countSave, countStudied, trends, report, tellReport, cleanName, HIDE_AT } from './library.js';
+import { myCrews, isMember, getCrew, crewByCode, crewPage, makeCrew, joinCrew, addDeck, getDeck as crewDeck, removeDeck, setExam, getGoal, setGoal, endGoal, countCards, leave, removeMember, endCrew } from './crews.js';
 import { crewsHtml, crewHtml, crewJoinHtml, crewNewHtml } from './crewshtml.js';
 import { communityHtml, deckHtml, deckHeaders, COMMUNITY_HEADERS, INDEXED_HEADERS } from './community.js';
 import { connectHtml } from './connect.js';
@@ -62,9 +62,10 @@ const readCapped = async (req, max) => {
 // POST /signin per visitor IP, through the SIGNIN_LIMIT rate limit binding (wrangler.toml). It fails open: no binding
 // (the tests, smoke), no CF-Connecting-IP header, or a limit() that throws all let the request through.
 // share: putting up a copy of a set without an account, under the tighter SHARE_LIMIT; one IPv6 network counts as one visitor.
-const tooMany = async (env, req, share = false) => {
+// by: a signed-in account counted on its own instead of its address, so a class on one network never shares a limit.
+const tooMany = async (env, req, share = false, by = '') => {
   const ip = req.headers.get('cf-connecting-ip'), lim = (share && env.SHARE_LIMIT) || env.SIGNIN_LIMIT;
-  try { return Boolean(lim && ip && !(await lim.limit({ key: share ? `share:${ip.split('::')[0].split(':').slice(0, 4).join(':')}` : ip })).success); } catch { return false; }
+  try { return Boolean(lim && (by || ip) && !(await lim.limit({ key: by ? `crew:${by}` : share ? `share:${ip.split('::')[0].split(':').slice(0, 4).join(':')}` : ip })).success); } catch { return false; }
 };
 // What Dimpy may ask, all about one of its members (src/account.js has each), through the CramdeckInternal RPC
 // entrypoint (src/worker.js), never a public path. The kill switch stops it too. Returns a plain value.
@@ -372,7 +373,7 @@ async function route(req, env, url, ctx) {
   }
   // The community (src/library.js, src/community.js): search, a deck, studying it, and for a signed-in student saving a
   // copy or reporting it. Signed in means the study cookie on this browser.
-  const comm = url.pathname.match(/^\/community(?:\/(study\.)?([0-9a-f]{12})(?:\/(save|report))?)?$/);
+  const comm = url.pathname.match(/^\/community(?:\/(study\.)?([0-9a-f]{12})(?:\/(save|report|studied))?)?$/);
   if (comm && env.INDEX && (get || req.method === 'POST')) {
     const signed = cookieOf(req, OWN), me = signed && get ? await profOf(signed) : null;
     if (!comm[2]) {
@@ -380,14 +381,19 @@ async function route(req, env, url, ctx) {
       const [q, sub, sort] = [url.searchParams.get('q') || '', url.searchParams.get('s') || '', url.searchParams.get('sort') === 'new' ? 'new' : 'saved'];
       const limit = Math.min(Math.max(Number(url.searchParams.get('n')) || 30, 30), 300);
       const rows = await search(env.INDEX, q, { s: sub, sort, limit, official: env.OFFICIAL_UIDS });
-      return new Response(communityHtml({ rows: rows.slice(0, limit), more: rows.length > limit, limit, q, s: sub.toLowerCase(), sort, subjects: await subjects(env.INDEX), signed: Boolean(signed), me, reported: url.searchParams.has('reported'), origin }), { headers: INDEXED_HEADERS });
+      return new Response(communityHtml({ rows: rows.slice(0, limit), more: rows.length > limit, limit, q, s: sub.toLowerCase(), sort, subjects: await subjects(env.INDEX), trend: await trends(env.INDEX), signed: Boolean(signed), me, reported: url.searchParams.has('reported'), origin }), { headers: INDEXED_HEADERS });
     }
     const deck = await getDeck(env.INDEX, comm[2], env.OFFICIAL_UIDS);
     if (!deck) return gone('Not here', 'This deck was taken down, or it was never one.');
-    if (get && comm[1] && !comm[3]) { const n = nonce(), wid = signed ? (await who(env, signed))[0] || '' : ''; return new Response(cardsHtml({ title: deck.title, cards: deck.cards, origin, who: wid, guest: !wid, keep: !wid, nav: { signed: Boolean(signed), me, back: { href: `/community/${deck.id}`, label: 'community deck' } } }, n), { headers: pageHeaders(n) }); }
-    if (get && !comm[1] && !comm[3]) { const html = deckHtml(deck, { signed: Boolean(signed), me, origin }); return new Response(html, { headers: deckHeaders(html) }); }
+    if (get && comm[1] && !comm[3]) { const n = nonce(), wid = signed ? (await who(env, signed))[0] || '' : ''; return new Response(cardsHtml({ title: deck.title, cards: deck.cards, origin, who: wid, guest: !wid, keep: !wid, exit: `/community/${deck.id}`, nav: { signed: Boolean(signed), me, back: { href: `/community/${deck.id}`, label: 'community deck' } } }, n), { headers: pageHeaders(n) }); }
+    if (get && !comm[1] && !comm[3]) { const html = deckHtml(deck, { signed: Boolean(signed), me, origin, trend: (await trends(env.INDEX))[deck.id] }); return new Response(html, { headers: deckHeaders(html) }); }
     if (req.method === 'POST' && !comm[1] && comm[3]) {
       if (!sameSite(req, env)) return new Response('Not allowed', { status: 403 });
+      // Someone answered a card in this deck (src/cards.js, once a browser a day). Its own publisher does not count.
+      if (comm[3] === 'studied') {
+        if (!(await tooMany(env, req)) && !(signed && (await who(env, signed))[0] === deck.owner)) await countStudied(env.INDEX, deck.id).catch((e) => console.error(`studied failed: ${e?.message || ''}`));
+        return new Response(null, { status: 204 });
+      }
       const [uid, key] = signed ? await live(env, signed) : [];
       if (!uid) return go('/dimpyonboarding', comm[3] === 'save' ? keepCookie(deck.id) : undefined);
       if (comm[3] === 'save') {
@@ -404,8 +410,9 @@ async function route(req, env, url, ctx) {
     return new Response('Not allowed', { status: 405 });
   }
   // Crews (src/crews.js): a signed-in student's own crews, making and joining one, a crew's page and its forms, and a
-  // deck to study. Only members open a crew. The invite link shows the crew and a join button.
-  const cm = url.pathname.match(/^\/crews(?:\/(new)|\/join\/([A-Za-z]{6})|\/([0-9a-f]{12})(?:\/study\.([0-9a-f]{12}))?)?$/);
+  // deck to study. Only members open a crew. The invite link shows the crew and a join button. A deck's /count takes how
+  // many of its cards the member just got right, for the crew's goal.
+  const cm = url.pathname.match(/^\/crews(?:\/(new)|\/join\/([A-Za-z]{6})|\/([0-9a-f]{12})(?:\/study\.([0-9a-f]{12})(\/count)?)?)?$/);
   if (cm && env.INDEX && (get || req.method === 'POST')) {
     const db = env.INDEX;
     const signed = cookieOf(req, OWN);
@@ -418,6 +425,16 @@ async function route(req, env, url, ctx) {
       if (!uid) return new Response(crewJoinHtml(crew, { members, origin }), { headers: { ...COMMUNITY_HEADERS, 'set-cookie': joinCookie(crew.code) } });
       if (await isMember(db, crew.id, uid)) return go(`/crews/${crew.id}`);
       return new Response(crewJoinHtml(crew, { signed: true, members, origin, prof: (await meOf()).profile }), { headers: COMMUNITY_HEADERS });
+    }
+    if (cm[5]) {
+      const say = (status) => new Response(null, { status, headers: { 'cache-control': 'no-store' } });
+      if (get) return say(405);
+      if (!uid || !sameSite(req, env)) return say(403);
+      if (await tooMany(env, req, false, uid)) return say(429);
+      let n = 0;
+      try { n = JSON.parse(await readCapped(req, 100))?.n; } catch { n = 0; }
+      await countCards(db, cm[3], uid, cm[4], n);
+      return say(204);
     }
     if (!uid) return go('/dimpyonboarding');
     if (cm[1]) return new Response(crewNewHtml({ why: url.searchParams.get('why') || '', prof: (await meOf()).profile }), { headers: COMMUNITY_HEADERS });
@@ -439,8 +456,8 @@ async function route(req, env, url, ctx) {
     if (!f && cm[4]) {
       const [crew, deck] = [await getCrew(db, id), await crewDeck(db, id, cm[4])];
       if (!deck) return gone('Not here', 'This deck was taken out of the crew.');
-      const n = nonce();
-      return new Response(cardsHtml({ title: deck.title, cards: deck.cards, who: uid, ...(crew.exam ? { exam: crew.exam } : {}), nav: { signed: true, me: (await meOf()).profile, back: { href: `/crews/${id}`, label: crew.name } } }, n), { headers: pageHeaders(n) });
+      const n = nonce(), goal = await getGoal(db, id);
+      return new Response(cardsHtml({ title: deck.title, cards: deck.cards, who: uid, ...(goal && goal.done < goal.target ? { count: 1 } : {}), ...(crew.exam ? { exam: crew.exam } : {}), nav: { signed: true, me: (await meOf()).profile, back: { href: `/crews/${id}`, label: crew.name } } }, n), { headers: pageHeaders(n) });
     }
     if (!f) {
       const data = await crewPage(db, id);
@@ -462,6 +479,8 @@ async function route(req, env, url, ctx) {
     }
     if (act === 'remove_deck') await removeDeck(db, id, uid, String(f.get('deck') || ''));
     if (act === 'exam') await setExam(db, id, uid, f.get('exam'));
+    if (act === 'goal') { const r = await setGoal(db, id, uid, f.get('goal')); if (r.why) return go(`/crews/${id}?why=${r.why}`); }
+    if (act === 'goal_end' && f.get('sure') === 'yes') await endGoal(db, id, uid);
     if (act === 'remove') await removeMember(db, id, uid, f.get('n'));
     if (act === 'leave') { await leave(db, id, uid); return go('/crews'); }
     if (act === 'end' && f.get('sure') === 'yes') { await endCrew(db, id, uid); return go('/crews'); }

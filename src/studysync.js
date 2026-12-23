@@ -61,7 +61,7 @@ export function mergeProgress(a = {}, b = {}, now = Infinity) {
 // The set page's sync: their progress in, the merged progress (and the exam date) out. `id` is the set.
 // A set's exam plan (study days, crunch mode, daily goal, a dismissed catch-up) and the mode used last, so they follow
 // the student to another device (Ethan, 2026-11-24: "have it follow them, make it on the account"). The newer plan wins.
-const MODES = ['flip', 'learn', 'match', 'test'];
+const MODES = ['flip', 'learn', 'match', 'fall', 'board', 'test'];
 export function cleanPlan(p) {
   if (!p || typeof p !== 'object') return null;
   const out = { at: num(p.at) };

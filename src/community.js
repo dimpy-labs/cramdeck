@@ -45,9 +45,14 @@ const CSS = `.chip{flex:none;display:inline-flex;align-items:center;gap:.4rem;mi
 .find input:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 2px var(--hl-soft)}.find button{border:0;border-radius:99px;min-height:3rem;padding:0 1.4rem;font-weight:650;font-size:1rem;background:var(--btn);color:var(--btn-ink)}
 @media (max-width:559px){.frow{flex-direction:column}}
 .decks{display:grid;gap:.75rem;grid-template-columns:1fr;margin:0 0 1.2rem}@media (min-width:760px){.decks{grid-template-columns:repeat(2,1fr)}}@media (min-width:1100px){.decks{grid-template-columns:repeat(3,1fr)}}
-.deck{display:flex;flex-direction:column;gap:.55rem;border:1.5px solid var(--line2);border-radius:1.1rem;padding:1.1rem 1.2rem;background:var(--card);color:inherit;text-decoration:none}
+.deck{display:flex;flex-direction:column;gap:.55rem;border:1.5px solid var(--line2);border-radius:1.1rem;padding:1.1rem 1.2rem;background:var(--card)}.deck{color:inherit;text-decoration:none}
 .deck:hover{border-color:var(--ink)}.deck b{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.25rem;letter-spacing:-.01em;line-height:1.2;overflow-wrap:anywhere}
 .subj{align-self:flex-start;border-radius:99px;padding:.2rem .7rem;background:var(--hl-soft);font-size:.8125rem;font-weight:650}
+.tags{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .7rem}.trend{display:inline-flex;align-items:center;gap:.3rem;font-size:.8125rem;font-weight:600;color:var(--ink2)}.trend.new{border:1.5px solid var(--line2);border-radius:99px;padding:.1rem .6rem}.trend svg{width:1rem;height:1rem;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chk{position:relative;display:inline-grid;place-items:center;width:1.25rem;height:1.25rem;margin-left:-.15rem;padding:0;border:1.5px solid var(--line2);border-radius:50%;background:none;color:var(--ink2);font:600 .75rem/1 Fraunces,Georgia,serif;cursor:pointer}.chk::after{content:'';position:absolute;inset:-.75rem}.chk:hover{border-color:var(--ink);color:var(--ink)}.chk:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#chk{margin:auto;width:min(21rem,calc(100% - 2.5rem));padding:0;border:1.5px solid var(--line2);border-radius:1.4rem;background:var(--card);color:var(--ink);overflow:hidden}#chk::backdrop{background:rgba(0,0,0,.45)}
+.ctop{display:grid;justify-items:center;gap:.6rem;padding:1.5rem 1.25rem 1.2rem;background:var(--top);color:#161616}.ctop img{border-radius:50%}.ctop b{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.5rem;letter-spacing:-.01em;line-height:1.1}
+#chk ul{list-style:none;margin:0;padding:1.2rem 1.25rem .4rem;display:grid;gap:.8rem}#chk li{display:flex;align-items:center;gap:.7rem;font-size:1rem;font-weight:500;line-height:1.35}#chk li svg{flex:none;width:1.5rem;height:1.5rem;padding:.3rem;border-radius:50%;background:var(--hl-soft);fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#chk .btn{display:flex;width:calc(100% - 2.5rem);margin:1rem 1.25rem 1.25rem}
 .by{display:flex;align-items:center;gap:.5rem;font-size:.875rem;color:var(--ink2);margin-top:auto}.by span.n{margin-left:auto;color:var(--muted);font-size:.8125rem}
 .more{display:flex;justify-content:center;margin:0 0 1rem}
 .note{background:var(--soft);border-radius:1rem;padding:.8rem 1rem;font-size:.875rem;margin:0 0 1rem}
@@ -61,7 +66,16 @@ const CSS = `.chip{flex:none;display:inline-flex;align-items:center;gap:.4rem;mi
 .list li b{font-weight:650}.list li span{color:var(--ink2)}
 .report{font-size:.875rem;color:var(--muted);margin:1.2rem 0 0}.report button{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font:inherit;cursor:pointer}`;
 
-const card = (r) => `<a class="deck" href="/community/${esc(r.id)}"><b>${esc(r.title)}</b>${r.subject ? `<span class="subj">${esc(r.subject)}</span>` : ''}
+// The small "i" beside "published by Cramdeck" on a deck's own page, never on the tiles (Ethan, 2026-12-22), and what it
+// opens. A popover needs no script.
+const EYE = '<button class="chk" type="button" popovertarget="chk" aria-label="how cramdeck checks its cards">i</button>';
+const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
+const CHECKED = `<div id="chk" popover aria-labelledby="chkH"><div class="ctop"><img src="/img/study-icon.png" alt="" width="56" height="56"><b id="chkH">made by cramdeck</b></div>
+<ul><li>${TICK}checked against trusted sources</li><li>${TICK}every card checked twice</li><li>${TICK}new decks every week</li></ul><button class="btn dark" type="button" popovertarget="chk" popovertargetaction="hide">got it</button></div>`;
+const RISE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 11.5l4-4 3 3 6-6M10 4.5h4.5V9"/></svg>';
+const trendTag = (t) => t ? `<span class="trend${t === 'new' ? ' new' : ''}">${t.startsWith('trending') ? RISE : ''}${esc(t)}</span>` : '';
+
+const card = (r, t) => `<a class="deck" href="/community/${esc(r.id)}"><b>${esc(r.title)}</b><span class="tags">${r.subject ? `<span class="subj">${esc(r.subject)}</span>` : ''}${trendTag(t)}</span>
 <div class="by">${pfp(r.author, r.pic)}<span>${esc(r.author)}</span><span class="n">${r.n} cards${r.saves ? ` · saved ${r.saves}×` : ''}</span></div></a>`;
 
 // A /community link keeping the search, subject and sort (defaults left out).
@@ -75,7 +89,7 @@ const link = ({ q = '', s = '', sort = 'saved', n = 0 }) => {
   return `/community${t ? `?${t}` : ''}`;
 };
 
-export function communityHtml({ rows = [], q = '', s = '', sort = 'saved', subjects = [], more = false, limit = 30, signed = false, me = null, reported = false, origin = '' }) {
+export function communityHtml({ rows = [], q = '', s = '', sort = 'saved', subjects = [], more = false, limit = 30, signed = false, me = null, reported = false, origin = '', trend = {} }) {
   const cur = { q, s, sort };
   const chip = (href, label, on, count) => `<a class="chip" href="${esc(href)}"${on ? ' aria-current="true"' : ''}>${label}${count ? `<small>${count}</small>` : ''}</a>`;
   const subs = !s || subjects.some((x) => x.s === s) ? subjects : [{ s, n: 0 }, ...subjects];
@@ -90,7 +104,7 @@ export function communityHtml({ rows = [], q = '', s = '', sort = 'saved', subje
 <button class="b1 sm">show decks</button></div></details></form>
 ${s || sort === 'new' ? `<div class="active" aria-label="filters on">${s ? chip(link({ q, sort }), `${esc(s)} ×`, true) : ''}${sort === 'new' ? chip(link({ q, s }), 'newest ×', true) : ''}</div>` : ''}
 ${reported ? '<p class="note">thanks. we got your report and will look at that deck.</p>' : ''}
-${rows.length ? `<div class="decks">${rows.map(card).join('\n')}</div>${more ? `<p class="more"><a class="btn light" href="${esc(link({ ...cur, n: limit + 30 }))}">load more</a></p>` : ''}` : empty}` });
+${rows.length ? `<div class="decks">${rows.map((r) => card(r, trend[r.id])).join('\n')}</div>${more ? `<p class="more"><a class="btn light" href="${esc(link({ ...cur, n: limit + 30 }))}">load more</a></p>` : ''}` : empty}` });
 }
 
 // The deck's first card, on top of its page. The checkbox lets touches through so long text can scroll inside the card, and
@@ -102,11 +116,11 @@ const DECK_CSS = `${FLIP_CSS}
 @media (min-width:860px){.fcard{height:16rem}.face{font-size:2rem}.face.b{font-size:1.25rem}}`;
 const side = (text, html, b, n) => `<div class="face${b}"><small>card 1 of ${n}</small><div class="ft${text.length > 80 ? ' long' : ''}">${html}</div><em>tap to flip</em></div>`;
 
-export function deckHtml(d, { signed = false, me = null, origin = '' } = {}) {
+export function deckHtml(d, { signed = false, me = null, origin = '', trend = '' } = {}) {
   const show = d.cards.slice(0, 25), id = esc(d.id), title = plainMath(d.title), left = { tex: 4000 }, top = d.cards[0];
   const front = cardHtml(top.front, left), back = cardHtml(top.back, left);
   return withKatex(page({ title: `${title} flashcards · cramdeck`, index: origin && `${origin}/community/${d.id}`, desc: `${d.n} free flashcards: ${d.cards.slice(0, 4).map((c) => plainMath(c.front)).join(', ')}`.slice(0, 160), og: { title, desc: deckLine(d.n) }, signed, me, active: 'community', back: { href: '/community', label: 'community' }, h1: esc(title), w: 'w-study', css: DECK_CSS, body: `
-<div class="meta">${d.subject ? `<span class="subj">${esc(d.subject)}</span>` : ''}<span>${d.n} cards${d.saves ? ` · saved ${d.saves}×` : ''}</span><div class="by">${pfp(d.author, d.pic)}<span>published by ${esc(d.author)}</span></div></div>
+<div class="meta">${d.subject ? `<span class="subj">${esc(d.subject)}</span>` : ''}<span>${d.n} cards${d.saves ? ` · saved ${d.saves}×` : ''}</span>${trendTag(trend)}<div class="by">${pfp(d.author, d.pic)}<span>published by ${esc(d.author)}</span>${d.checked ? EYE : ''}</div></div>${d.checked ? CHECKED : ''}
 <label class="fcard"><input type="checkbox" aria-label="flip the card"><div class="flip">${side(top.front, front, '', d.n)}${side(top.back, back, ' b', d.n)}</div></label>
 <div class="btns"><a class="btn dark" href="/community/study.${id}?m=flashcards">study it</a>
 ${signed ? `<form method="post" action="/community/${id}/save"><button class="btn light">save to my sets</button></form>` : `<form method="post" action="/community/${id}/save"><button class="btn light">sign up free to save it</button></form>`}</div>
