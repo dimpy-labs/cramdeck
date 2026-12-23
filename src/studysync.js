@@ -84,7 +84,8 @@ export async function syncProgress(env, id, prog, exam, plan, mode, reset, rv) {
   const merged = mergeProgress(since(was.cards, cut), since(prog && typeof prog === 'object' ? prog : {}, cut), Date.now());
   const date = /^\d{4}-\d\d-\d\d$/.test(exam || '') ? exam : exam === '' ? null : was.exam || null;
   const at = Object.values(merged).reduce((m, c) => Math.max(m, c.last || 0), was.at || 0);
-  const p = cleanPlan(plan), keep = p && p.at >= num(was.plan?.at) ? p : was.plan || null;
+  // A device that has not heard about the days off yet sends a newer plan without any: that is not turning them back on.
+  const p = cleanPlan(plan), keep = p && p.at >= num(was.plan?.at) ? { ...(was.plan?.days ? { days: was.plan.days } : {}), ...p } : was.plan || null;
   const m = MODES.includes(mode) ? mode : was.mode || null;
   const on = typeof rv === 'boolean' ? rv : typeof was.rv === 'boolean' ? was.rv : null;
   await setState(env, key, JSON.stringify({ cards: merged, exam: date, at, ...(cut ? { reset: cut } : {}), ...(keep ? { plan: keep } : {}), ...(m ? { mode: m } : {}), ...(on !== null ? { rv: on } : {}) }));
@@ -118,7 +119,7 @@ export async function mergeGuest(env, b) {
     id = await putPage(env, 'cards', { title: String(b.title || '').trim().slice(0, 80) || 'Flashcards', cards, src });
   }
   const have = (await getPage(env, 'cards', id))?.cards || [], prog = b.prog && typeof b.prog === 'object' ? b.prog : {};
-  await syncProgress(env, id, cards.length ? remapCards(prog, cards, have) : prog, b.exam);
+  await syncProgress(env, id, cards.length ? remapCards(prog, cards, have) : prog, b.exam, b.plan);
   return { ok: true, id, added };
 }
 

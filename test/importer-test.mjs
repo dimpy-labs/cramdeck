@@ -48,6 +48,16 @@ test('a powerpoint: title and bullets make a card, pairs their own, and the rest
   assert.deepEqual(r.left, ['ask about this on friday']);
 });
 
+test('the title slide of a powerpoint is a leftover, not a card, and only the first slide', async () => {
+  const sp = (ph, l) => `<p:sp><p:nvSpPr><p:nvPr><p:ph type="${ph}"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>${l}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  const slide = (t, b) => `<p:sld><p:cSld><p:spTree>${sp('ctrTitle', t)}${sp('subTitle', b)}</p:spTree></p:cSld></p:sld>`;
+  const r = await im.read(file('t.pptx', zip({ 'ppt/presentation.xml': '<p:presentation/>', 'ppt/slides/slide1.xml': slide('Bio 101: cells', 'Week 3'), 'ppt/slides/slide2.xml': slide('Osmosis', 'Water moving across a membrane') })));
+  assert.deepEqual(pairs(r), [['Osmosis', 'Water moving across a membrane']]);
+  assert.deepEqual(r.left, ['Bio 101: cells', 'Week 3']);
+  const c = await im.read(file('c.pptx', zip({ 'ppt/presentation.xml': '<p:presentation/>', 'ppt/slides/slide1.xml': slide('Chapter 1: Cells', 'Week 3'), 'ppt/slides/slide2.xml': slide('Osmosis', 'Water moving across a membrane'), 'ppt/slides/slide3.xml': slide('Chapter 2: Genes', 'Week 4'), 'ppt/slides/slide4.xml': slide('Allele', 'One version of a gene') })));
+  assert.deepEqual(c.cards.map((x) => [x.chapter, x.front]), [['Chapter 1: Cells', 'Osmosis'], ['Chapter 2: Genes', 'Allele']]);
+});
+
 test('a word file: bold terms, headings, tables, questions', async () => {
   const p = (text, style) => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ''}<w:r><w:t>${text}</w:t></w:r></w:p>`;
   const r = await im.read(file('guide.docx', zip({ 'word/document.xml': `<w:document><w:body>

@@ -15,7 +15,8 @@ const built = await esbuild.build({
     contents: `export { default as app } from './src/worker.js';
       export { FSRS_JS } from './src/fsrs.js';
       export { SHARE_JS } from './src/frame.js';
-      export { PARSE_JS, DEVICE_JS } from './src/cards.js';`,
+      export { PARSE_JS, DEVICE_JS } from './src/cards.js';
+      export { CALC } from './src/guidetools.js';`,
   },
   bundle: true, format: 'esm', keepNames: true, write: false, platform: 'neutral', mainFields: ['module', 'main'],
   plugins: [{ name: 'workers', setup(b) {
@@ -23,7 +24,7 @@ const built = await esbuild.build({
     b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export class DurableObject {} export class WorkerEntrypoint {}' }));
   } }],
 });
-const { FSRS_JS, PARSE_JS, DEVICE_JS, SHARE_JS } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString('base64')}`);
+const { FSRS_JS, PARSE_JS, DEVICE_JS, SHARE_JS, CALC } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString('base64')}`);
 
 test('the scheduler printed into the set page runs after the build', () => {
   const { review, sched } = new Function(`${FSRS_JS}\nreturn { review, sched };`)();
@@ -36,6 +37,11 @@ test('the scheduler printed into the set page runs after the build', () => {
   const known = review(null, 3, now);
   assert.equal(known.due, now + known.ivl * 864e5);
   assert.ok(review(known, 1, now + 864e5).s > 0);
+});
+
+test('the sum printed into the calculator guide runs after the build', () => {
+  const perDay = new Function(`${CALC.js.slice(0, CALC.js.indexOf('const $='))}\nreturn perDay;`)();
+  assert.deepEqual(perDay(120, '2027-01-04', '2027-01-18', [0, 6]), { left: 14, days: 10, per: 12 });
 });
 
 test('the card parser printed into the editor runs after the build', () => {

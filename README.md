@@ -9,9 +9,10 @@
 ## What it does
 
 - **Start without an account.** Make a set and study it right away. It stays in your browser until you sign up.
-- **Bring what you have.** Paste from Quizlet, Knowt or Anki, or turn a PowerPoint, PDF, Word file or photo of your notes into cards. Files are read on your device and never uploaded.
+- **Bring what you have.** Paste from Quizlet or Anki, or turn a PowerPoint, PDF, Word file or photo of your notes into cards. Files are read on your device and never uploaded.
 - **Study your way.** Flashcards, learn and practice tests.
 - **Play your cards.** Match, falling cards and clear the board. Falling cards takes a close answer and shows you the exact one.
+- **Plan it before you start.** [See how many cards a day](https://cramdeck.fyi/guides/flashcards-per-day) you need before your exam.
 - **Add your exam date.** See how ready you are and what to do today. The last three days go to your weakest cards.
 - **Review at the right time.** FSRS-6 spaced repetition brings each card back when you are about to forget it.
 - **Write real math.** `$x^2$` and `$\ce{H2O}$` show up as formulas.

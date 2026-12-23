@@ -195,13 +195,15 @@ test('a lost connection comes back to the same question; a second tab replaces t
   assert.equal(room().room.done, 1);
   // Two tabs opened at the same moment: exactly one stays, the newest.
   const [a, b] = await Promise.all([join(sam), join(sam)]);
-  assert.deepEqual([a.s.code, b.s.code, s.s.code], [CLOSE.moved, null, CLOSE.moved]);
+  // Which of the two gets to the room first is up to the machine, so they are put in the order they got there.
+  const order = (...l) => l.sort((x, y) => room().who(x.s.near).at - room().who(y.s.near).at).map((x) => x.s.code);
+  assert.deepEqual([...order(a, b), s.s.code], [CLOSE.moved, null, CLOSE.moved]);
   // The older of two is checked last: it still gives way to the newer one.
   const real = room().crewNow.bind(room());
   let slow = 40;
   room().crewNow = async (c) => { const ms = slow; slow = 0; const now = await real(c); await new Promise((x) => setTimeout(x, ms)); return now; };
-  const [old, late] = await Promise.all([join(sam), join(sam)]);
-  assert.deepEqual([old.s.code, late.s.code, room().names()], [CLOSE.moved, null, ['Rae', 'Sam']]);
+  const two = await Promise.all([join(sam), join(sam)]);
+  assert.deepEqual([...order(...two), room().names()], [CLOSE.moved, null, ['Rae', 'Sam']]);
 });
 
 test('two people press start at once: one round, with the first one\'s deck', async (t) => {

@@ -391,3 +391,14 @@ test('a set has a short address that opens only for its owner; the long one stil
   assert.equal((await w.req('/set/00000000', mine)).status, 404);
   assert.match(await (await w.req(new URL(made.url).pathname, mine)).text(), new RegExp(`"short":"${short}"`));
 });
+
+test('HEAD answers like the page itself, with no body, and counts nothing', async () => {
+  const w = await world();
+  for (const p of ['/', '/new', '/community', '/connect', '/guides', '/privacy', '/robots.txt', '/nope']) {
+    const g = await w.req(p), h = await w.req(p, { method: 'HEAD' });
+    assert.equal(h.status, g.status, p);
+    assert.equal(h.headers.get('content-type'), g.headers.get('content-type'), p);
+    assert.equal(await h.text(), '', p);
+  }
+  assert.equal((await w.req('/crews', { method: 'HEAD' })).headers.get('location'), (await w.req('/crews')).headers.get('location'));
+});

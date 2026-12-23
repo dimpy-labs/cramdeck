@@ -34,6 +34,21 @@ const hidden = (u, act, v = '', back = '') => `<input type="hidden" name="u" val
 const meOf = (d) => (d.profile ? { name: d.profile.name, pic: d.profile.pic } : d.name ? { name: d.name } : null);
 const planLine = (d) => (d.paid ? 'dimpy makes sets for you whenever you ask.' : d.weekLeft ? 'on free, dimpy makes you one set a week. making your own is always free.' : "on free, dimpy makes you one set a week, and this week's is used. making your own is always free.");
 
+// Reading a file on the device, for the editor and the PowerPoint guide (src/guidetools.js). The page defines say() first.
+// pdf.js and the text reader for scans and photos load only when a file needs them.
+export const READER_JS = `let reader=null,ocr=null;
+const tools={say,canvas:(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c},
+pdf:async()=>{const p=await import('${VENDOR}/pdf.mjs');p.GlobalWorkerOptions.workerSrc='${VENDOR}/pdf.worker.mjs';return p},
+ocr:async(src)=>{if(!ocr){say('getting the text reader (about 7 MB, the first time only)');const T=(await import('${VENDOR}/ocr.mjs')).default;ocr=await T.createWorker('eng',1,{workerPath:'${VENDOR}/ocr.worker.js',corePath:'${VENDOR}/ocr.core.js',langPath:'${VENDOR}',workerBlobURL:false});await ocr.setParameters({preserve_interword_spaces:'1'})}return(await ocr.recognize(src)).data.text}};
+const WHY={old:'that is an older office file. open it, save it as .pptx, .docx or .xlsx, then add it again.',apple:'export it as a pdf or powerpoint first, then add that.',locked:'that pdf has a password. save a copy without one.',kind:"that kind of file can't be read. try a powerpoint, pdf, word, excel, photo or text file.",damaged:"that file couldn't be opened.",big:'that file is too big. split it into smaller parts.'};
+const importer=async()=>reader=reader||(await import('/import.js')).default;
+async function readFile(f){if(f.size>4e7)throw new Error('big');return(await importer()).read(f,tools)}
+const whyNot=(e)=>WHY[e&&e.message]||"couldn't read that file. check your connection and try again.";`;
+
+// Cards the PowerPoint guide just read, handed over in this tab's storage. Taken out at once, so nothing stays behind on
+// a shared computer, and before holdFor, which clears what an earlier student left.
+const HANDED_JS = `const HANDED=(()=>{try{const t=sessionStorage.getItem('cram-file');sessionStorage.removeItem('cram-file');return JSON.parse(t)}catch(e){return null}})();`;
+
 // d = { name, paid (Basic or High), weekLeft (Free: a Dimpy-made set left this week), sets: [{ id,
 // title, n, url, cards: [{ front, back }], and from src/studysync.js studyStats: known, due, studied, exam, ready }],
 // streak, shares, profile, now, today (their date) }. u = the page's own token, sent back with each change. Every number
@@ -157,7 +172,7 @@ $('streakOff').onclick=()=>{PREFS.streakOff=true;pref({streakOff:true});$('strea
 // same set (src/studysync.js mergeGuest).
 async function guestUp(){if(guestUp.on)return;guestUp.on=1;let n=0,full=0,bad=0;const slow=setTimeout(()=>toast('saving your progress to your account...',60000),1000);
 for(const kd of Object.keys(localStorage).filter((k)=>/^dimpy-cards-([0-9a-f]{12}|[0-9a-f]{24})-d$/.test(k))){const K=kd.slice(0,-2);
-try{const d=JSON.parse(localStorage.getItem(kd));if(K.length>24&&!d.keep)continue;const r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},src:K.slice(12),from:d.from,title:d.title,cards:d.cards,prog:JSON.parse(localStorage.getItem(K)||'{}'),exam:localStorage.getItem(K+'-exam')||undefined})}),j=r.ok?await r.json():null;
+try{const d=JSON.parse(localStorage.getItem(kd));if(K.length>24&&!d.keep)continue;const r=await fetch('/merge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({u:${data(u)},src:K.slice(12),from:d.from,title:d.title,cards:d.cards,prog:JSON.parse(localStorage.getItem(K)||'{}'),exam:localStorage.getItem(K+'-exam')||undefined,plan:JSON.parse(localStorage.getItem(K+'-plan')||'null')||undefined})}),j=r.ok?await r.json():null;
 if(j&&j.ok){n++;Object.keys(localStorage).filter((k)=>k===K||k.startsWith(K+'-')).forEach((k)=>localStorage.removeItem(k))}else if(j&&j.why==='full')full++;else bad++}catch(e){bad++}}
 clearTimeout(slow);guestUp.on=0;if(n)return location.replace('/study?why=merged');
 if(full)toast('your account has 40 sets, so a deck from this device was not added. delete a set, then open this page again. logging out deletes it from this device.',12000);
@@ -235,7 +250,7 @@ $('picFile').onchange=()=>{const f=$('picFile').files[0];if(!f)return;const img=
 // without signing up": "yup start building it"). The set is kept in this browser (dimpy-cards-<id>-d) and never sent;
 // /new/<id> studies it, /new?edit=<id> edits it, and the sets page adds it to their account once they sign in (guestUp).
 export function editorHtml(d, u, nonce = '', set = null, back = '', guest = null) {
-  return `${guest ? head('free flashcard maker, no sign-up · cramdeck', `<meta name="description" content="Make a flashcard set and study it right away, without an account. Type cards, paste a list from Quizlet, Knowt or Anki, or turn a PowerPoint or PDF into cards."><link rel="canonical" href="${esc(guest.origin)}/new"><meta property="og:title" content="make a flashcard set"><meta property="og:description" content="type, paste or upload your notes and study right away. free, no sign-up."><meta property="og:site_name" content="Cramdeck"><meta property="og:url" content="${esc(guest.origin)}/new">${ogPic(guest.origin)}`) : head(set ? `edit ${set.title}` : 'new set')}
+  return `${guest ? head('free flashcard maker, no sign-up · cramdeck', `<meta name="description" content="Make a flashcard set and study it right away, without an account. Type cards, paste a list from Quizlet or Anki, or turn a PowerPoint or PDF into cards."><link rel="canonical" href="${esc(guest.origin)}/new"><meta property="og:title" content="make a flashcard set"><meta property="og:description" content="type, paste or upload your notes and study right away. free, no sign-up."><meta property="og:site_name" content="Cramdeck"><meta property="og:url" content="${esc(guest.origin)}/new">${ogPic(guest.origin)}`) : head(set ? `edit ${set.title}` : 'new set')}
 <style>${UI_CSS}
 body.focus{background:var(--paper)}
 .fbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:.8rem;max-width:46rem;margin:0 auto;padding:max(.7rem,env(safe-area-inset-top)) 1.25rem .7rem;background:var(--paper)}
@@ -254,6 +269,7 @@ label.lbl{display:block;font-size:.875rem;font-weight:650;margin:0 0 .35rem}.tit
 .bar2{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;justify-content:space-between;margin-top:1rem}
 .add{border:2px dashed var(--ink);background:none;border-radius:.8rem;min-height:2.75rem;padding:0 1.1rem;color:var(--ink);font:inherit;font-weight:650;cursor:pointer}
 .file{font-size:.875rem;font-weight:650;color:var(--ink);cursor:pointer;text-decoration:underline}.file input{position:absolute;opacity:0;width:1px;height:1px}
+.xrow{margin:0 0 1rem}.xrow .chip input{border:0;background:none;color:inherit;font:inherit;padding:0;margin-left:.2rem;width:7.6rem}
 #pasteText{min-height:13rem}#quizlet{background:var(--soft);border-radius:1.1rem;padding:.9rem 1rem;margin:0 0 1rem;font-size:.875rem;line-height:1.45}#quizlet ol{margin:.35rem 0 0;padding-left:1.2rem}
 .drop{display:block;text-align:center;padding:2rem 1.1rem;cursor:pointer}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop.over,.drop:focus-within{background:var(--card)}
 #upStat{margin:.8rem 0 0;font-weight:650;font-size:.875rem}#note{margin:0 0 .8rem;font-size:.875rem;line-height:1.45}
@@ -268,6 +284,7 @@ ${guest ? '.guest{margin:0 0 1rem;line-height:1.45;color:var(--ink2)}.lost{displ
 <nav id="mine" aria-label="sets in this browser" hidden><b>your sets in this browser</b></nav>
 <p class="guest">no sign-up needed. this set stays in this browser.</p>` : ''}
 <label class="lbl" for="title">set name</label><input type="text" class="title"${guest ? '' : ' name="title"'} id="title" placeholder="like bio ch 3" maxlength="80" required>
+<div class="xrow" id="examRow" hidden><label class="chip on">exam<input type="date" name="exam" id="exam" aria-label="exam date"></label><input type="hidden" name="off" id="off"></div>
 <div class="seg" role="group" aria-label="how to add cards"><button type="button" id="toRows" aria-pressed="true">card by card</button><button type="button" id="toPaste" aria-pressed="false">paste a list</button><button type="button" id="toUp" aria-pressed="false">upload a file</button></div>
 <div id="rows"><p id="note" aria-live="polite" hidden></p><div class="cards" id="cardList"></div><div class="bar2"><button class="add" type="button" id="addCard">+ add card</button><button class="link" type="button" id="addChap">+ add chapter</button></div><details id="left" hidden><summary></summary><div></div></details></div>
 <div id="paste" hidden><div id="quizlet" hidden><b>from quizlet</b><ol>${QUIZLET_STEPS}<li>paste it in the box below.</li></ol></div><label class="lbl" for="pasteText">one card a line</label><textarea id="pasteText" placeholder="term - definition. quizlet, knowt and anki exports work. a line like ## cells starts a chapter."></textarea><div id="prev" aria-live="polite"></div>
@@ -279,8 +296,9 @@ ${guest ? '.guest{margin:0 0 1rem;line-height:1.45;color:var(--ink2)}.lost{displ
 <script type="application/json" id="set">${data(set ? { title: set.title, cards: set.cards || [] } : null)}</script>
 <script nonce="${nonce}">
 ${guest ? `${FRAME_JS}
+${HANDED_JS}
 holdFor('');
-const EDIT=(new URLSearchParams(location.search).get('edit')||'').match(/^[0-9a-f]{12}$/)?.[0]||'',kept=(id)=>{try{return JSON.parse(localStorage.getItem('dimpy-cards-'+id+'-d'))}catch(e){return null}};` : ''}
+const EDIT=(new URLSearchParams(location.search).get('edit')||'').match(/^[0-9a-f]{12}$/)?.[0]||'',kept=(id)=>{try{return JSON.parse(localStorage.getItem('dimpy-cards-'+id+'-d'))}catch(e){return null}};` : HANDED_JS}
 const $=(x)=>document.getElementById(x),SET=${guest ? "[EDIT&&kept(EDIT)].find((s)=>s&&s.own)||null" : "JSON.parse($('set').textContent)"},list=$('cardList');
 function row(front,back){const r=document.createElement('div');r.className='cardrow';r.innerHTML='<div class="two"><textarea rows="1" maxlength="300" placeholder="term" aria-label="term"></textarea><textarea rows="1" maxlength="600" placeholder="definition" aria-label="definition"></textarea></div><button type="button" class="x" aria-label="delete card">×</button>';
 const [a,b]=r.querySelectorAll('textarea');a.value=front||'';b.value=back||'';r.querySelector('.x').onclick=()=>{r.remove();if(!list.querySelector('.cardrow'))row()};
@@ -311,17 +329,15 @@ $('toUp').onclick=()=>{if(pasting()){const p=parse($('pasteText').value);if(p.le
 list.addEventListener('input',(e)=>{fit(e.target);count()});list.addEventListener('click',count);
 $('addCard').onclick=()=>row().querySelector('textarea').focus();
 $('addChap').onclick=()=>{const last=list.lastElementChild,h=chap('');if(last&&last.className==='cardrow'&&![...last.querySelectorAll('textarea')].some((t)=>t.value.trim()))last.remove();row();h.querySelector('input').focus()};
-// A file becomes cards here on the device (src/importer.js, served as /import.js). pdf.js and the text reader for scans
-// and photos load only when a file needs them.
-let reader=null,ocr=null,busy=false,firstFile='';
+// A file becomes cards here on the device (src/importer.js, served as /import.js).
+let busy=false,firstFile='';
 const say=(t)=>{$('upStat').textContent=t};
-const tools={say,canvas:(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c},
-pdf:async()=>{const p=await import('${VENDOR}/pdf.mjs');p.GlobalWorkerOptions.workerSrc='${VENDOR}/pdf.worker.mjs';return p},
-ocr:async(src)=>{if(!ocr){say('getting the text reader (about 7 MB, the first time only)');const T=(await import('${VENDOR}/ocr.mjs')).default;ocr=await T.createWorker('eng',1,{workerPath:'${VENDOR}/ocr.worker.js',corePath:'${VENDOR}/ocr.core.js',langPath:'${VENDOR}',workerBlobURL:false});await ocr.setParameters({preserve_interword_spaces:'1'})}return(await ocr.recognize(src)).data.text}};
-const WHY={old:'that is an older office file. open it, save it as .pptx, .docx or .xlsx, then add it again.',apple:'export it as a pdf or powerpoint first, then add that.',locked:'that pdf has a password. save a copy without one.',kind:"that kind of file can't be read. try a powerpoint, pdf, word, excel, photo or text file.",damaged:"that file couldn't be opened.",big:'that file is too big. split it into smaller parts.'};
-async function take(f){if(!f||busy)return;if(f.size>4e7){say(WHY.big);return}busy=true;say('reading your file');
-try{reader=reader||(await import('/import.js')).default;const r=await reader.read(f,tools);
-const name=f.name.replace(/[.][^.]+$/,'').slice(0,80);
+${READER_JS}
+async function take(f){if(!f||busy)return;busy=true;say('reading your file');
+try{place(await readFile(f),f.name)}catch(e){say(whyNot(e));console.error(e)}
+finally{busy=false;$('file').value=''}}
+// The cards a file made, into the editor. r is the reader's answer.
+function place(r,file){const name=file.replace(/[.][^.]+$/,'').slice(0,80);
 if(r.list!==undefined){$('pasteText').value=r.list;if(!$('title').value)$('title').value=name;say('');mode('paste');return}
 if(!r.cards.length&&!r.left.length){say("no words found in that file.");return}
 if(!$('title').value)$('title').value=name;
@@ -331,10 +347,8 @@ const room=Math.max(0,300-had),over=r.cards.slice(room),made=r.cards.slice(0,roo
 // A second file without chapters of its own: each file is a chapter.
 if(had&&!made.some((c)=>c.chapter)){if(firstFile&&!list.querySelector('.chrow'))list.prepend(chap(firstFile));made.forEach((c)=>{c.chapter=name.slice(0,60)})}else if(!had)firstFile=made.some((c)=>c.chapter)?'':name.slice(0,60);
 fill(made);if(!list.querySelector('.cardrow'))row();
-$('note').textContent=(made.length?made.length+' card'+(made.length===1?'':'s')+' from '+f.name+'. check them before you save.':'nothing in '+f.name+' was set out as cards. make them from the lines below.')+(over.length?' a set holds 300, so '+over.length+' are listed below.':'')+(r.notes.length?' '+r.notes.join(' '):'');
+$('note').textContent=(made.length?made.length+' card'+(made.length===1?'':'s')+' from '+file+'. check them before you save.':'nothing in '+file+' was set out as cards. make them from the lines below.')+(over.length?' a set holds 300, so '+over.length+' are listed below.':'')+(r.notes.length?' '+r.notes.join(' '):'');
 $('note').hidden=false;leftover([...over.map((c)=>c.front+': '+c.back),...r.left],!made.length);say('');mode('rows')}
-catch(e){say(WHY[e&&e.message]||"couldn't read that file. check your connection and try again.");console.error(e)}
-finally{busy=false;$('file').value=''}}
 // What did not become a card is listed, one press from being one.
 function leftover(lines,open){const box=$('left'),into=box.lastElementChild;into.innerHTML='';box.hidden=!lines.length;box.open=open;
 const head=()=>{const n=into.children.length;box.firstElementChild.textContent=n+' line'+(n===1?'':'s')+" didn't become cards";box.hidden=!n};
@@ -347,12 +361,17 @@ ${guest ? `// Kept here under the same limits the account uses (src/cards.js cle
 // A set that left this browser while it was being edited (signed in from another tab) is kept as a new one.
 function keepHere(cards){const id=SET&&kept(EDIT)?EDIT:[...crypto.getRandomValues(new Uint8Array(6))].map((b)=>b.toString(16).padStart(2,'0')).join(''),cut=(t,n)=>String(t||'').trim().slice(0,n);
 const set={own:1,title:cut($('title').value,80)||'Flashcards',cards:cards.map((c)=>{const ch=cut(String(c.chapter||'').replace(/\\s+/g,' '),60);return{front:cut(c.front,300),back:cut(c.back,600),...(ch?{chapter:ch}:{})}})};
-try{localStorage.setItem('dimpy-cards-'+id+'-d',JSON.stringify(set))}catch(e){$('toPaste').click();toast("this browser has no room to keep the set. your cards are here as text, so you can copy them.",15000);return}
+try{localStorage.setItem('dimpy-cards-'+id+'-d',JSON.stringify(set));if($('exam').value){localStorage.setItem('dimpy-cards-'+id+'-exam',$('exam').value);if($('off').value)localStorage.setItem('dimpy-cards-'+id+'-plan',JSON.stringify({at:Date.now(),days:[0,1,2,3,4,5,6].map((k)=>$('off').value.includes(k)?0:1)}))}}catch(e){$('toPaste').click();toast("this browser has no room to keep the set. your cards are here as text, so you can copy them.",15000);return}
 location.replace('/new/'+id)}
 if(SET){$('what').textContent='edit set';$('shut').href='/new/'+EDIT}else for(const k of (()=>{try{return Object.keys(localStorage)}catch(e){return[]}})()){const id=(k.match(/^dimpy-cards-([0-9a-f]{12})-d$/)||[])[1],s=id&&kept(id);if(!s||!s.own)continue;
 const a=document.createElement('a'),t=document.createElement('span');a.className='chip';a.href='/new/'+id;t.textContent=s.title;a.append(t);$('mine').append(a);$('mine').hidden=false}` : ''}
 $('title').value=SET?SET.title:'';fill(SET&&SET.cards.length?SET.cards:[{},{},{}]);
-const Q=new URLSearchParams(location.search);if(Q.get('paste'))mode('paste');else if(Q.get('upload'))mode('up');const quizlet=!SET&&Q.get('paste')==='quizlet';$('quizlet').hidden=!quizlet;(SET?list.querySelector('textarea'):$(quizlet?'pasteText':'title')).focus();
+const Q=new URLSearchParams(location.search);if(Q.get('paste'))mode('paste');else if(Q.get('upload'))mode('up');
+// From the calculator guide: the exam date and the weekdays off, kept with the new set. From the PowerPoint guide: the
+// cards it read, handed over in this tab's own storage.
+if(!SET&&/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(Q.get('exam')||'')){$('exam').value=Q.get('exam');$('off').value=(Q.get('off')||'').replace(/[^0-6]/g,'');$('examRow').hidden=!$('exam').value}
+if(!SET&&Q.get('from')==='file'){if(HANDED)place(HANDED.r,HANDED.name);else mode('up')}
+const quizlet=!SET&&Q.get('paste')==='quizlet';$('quizlet').hidden=!quizlet;(SET?list.querySelector('textarea'):$(quizlet?'pasteText':'title')).focus();
 </script>
 </body></html>`;
 }

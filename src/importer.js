@@ -116,6 +116,7 @@ export function makeImporter() {
     for (const b of blocks) {
       if (b.kind === 'slide') {
         flush();
+        if (b.cover?.length) left.push(...b.cover);
         const title = unbullet(b.title || '');
         let lines = (b.lines || []).map(clean).filter(Boolean);
         const mark = marked ? b.chapter : CHAPTER.test(title) && title;
@@ -227,6 +228,7 @@ export function makeImporter() {
     for (const path of slides) {
       const xml = await zip.read(path);
       let title = '';
+      let cover = false, words = [];
       const lines = [], extra = [];
       for (const shape of all(xml, /<p:sp>[\s\S]*?<\/p:sp>|<a:tbl>[\s\S]*?<\/a:tbl>/g)) {
         if (shape.startsWith('<a:tbl>')) {
@@ -242,6 +244,7 @@ export function makeImporter() {
         const paras = aParas(shape);
         if (!title && /^(?:title|ctrTitle)$/.test(type)) title = paras.join(' ');
         else lines.push(...paras);
+        if (type === 'ctrTitle') cover = true;
       }
       const links = await rels(zip, path);
       // SmartArt keeps its words in a part of its own.
@@ -249,11 +252,13 @@ export function makeImporter() {
       for (const r of links.filter((x) => x.type.endsWith('/notesSlide'))) {
         for (const shape of all(await zip.read(r.path), /<p:sp>[\s\S]*?<\/p:sp>/g)) if (/<p:ph\b[^>]*type="body"/.test(shape)) extra.push(...aParas(shape));
       }
+      // The deck's own title slide (its name, the week, the professor) is not a card. Its words go to the leftovers.
+      if (cover && path === slides[0] && !CHAPTER.test(title) && lines.length < 4 && !lines.some(splitLine)) { words = [title, ...lines].filter(Boolean); title = ''; lines.length = 0; }
       // A slide with text boxes and no title placeholder: a short first line followed by others reads as its title.
       if (!title && lines.length > 1 && lines[0].length <= 80 && !splitLine(lines[0]) && !BULLET.test(lines[0])) title = lines.shift();
       const layout = links.find((x) => x.type.endsWith('/slideLayout'));
       const divider = !starts.size && Boolean(title) && Boolean(layout) && await sectionSlide(layout.path);
-      blocks.push({ kind: 'slide', title, lines, extra, ...(starts.has(path) ? { chapter: starts.get(path) } : divider ? { chapter: title, divider } : {}) });
+      blocks.push({ kind: 'slide', title, lines, extra, cover: words, ...(starts.has(path) ? { chapter: starts.get(path) } : divider ? { chapter: title, divider } : {}) });
     }
     return blocks;
   }

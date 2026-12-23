@@ -127,6 +127,12 @@ const PAGE_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag
   'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self' https://accounts.google.com; base-uri 'none'; frame-ancestors 'none'" };
 // The sets page, "you" and the editor run their own script and show pictures made in the browser. The editor also loads
 // the file reader and its libraries (reads).
+// What /new was opened with, for the signed-in editor: a way to add cards, or an exam date and the weekdays off.
+const newQuery = (q) => {
+  const way = ['paste', 'upload'].find((k) => q.has(k)), exam = /^20\d\d-\d\d-\d\d$/.test(q.get('exam') || '') ? q.get('exam') : '', off = (q.get('off') || '').replace(/[^0-6]/g, '').slice(0, 6);
+  const parts = [way && `${way}=${q.get(way) === 'quizlet' ? 'quizlet' : 1}`, !way && q.get('from') === 'file' && 'from=file', exam && `exam=${exam}`, exam && off && `off=${off}`].filter(Boolean);
+  return parts.length ? `?${parts.join('&')}` : '';
+};
 const editorHeaders = (n, reads = true) => ({ ...PAGE_HEADERS, 'content-security-policy': PAGE_HEADERS['content-security-policy'].replace("default-src 'none';", `default-src 'none'; script-src 'nonce-${n}'${reads ? " 'self' 'wasm-unsafe-eval'" : ''};`).replace("img-src 'self';", "img-src 'self' data: blob:;") });
 // A form or progress post must come from a page on this address (Dimpy's senior review 2026-11-17, B1). Under
 // referrer-policy: no-referrer a browser sends "Origin: null" and no Referer on a form POST, so the browser's own
@@ -155,10 +161,15 @@ export default {
     const url = new URL(req.url);
     // The kill switch: nothing comes in.
     if (env.PAUSED === '1') return new Response('paused', { status: 503 });
-    const r = (await route(req, env, url, ctx)) || new Response('Not found', { status: 404 });
+    // HEAD, what link checkers send first: the page's own status and headers, with no page.
+    // No ctx: it is not a person, so nothing is counted.
+    const head = req.method === 'HEAD';
+    if (head) req = new Request(req, { method: 'GET' });
+    const r = (await route(req, env, url, head ? null : ctx)) || new Response('Not found', { status: 404 });
     if (r.webSocket) return r; // a live round's socket goes through as it is
     // Every answer: https only from now on, and no guessing at a file's type.
-    const out = new Response(r.body, r);
+    if (head) await r.body?.cancel();
+    const out = new Response(head ? null : r.body, r);
     out.headers.set('strict-transport-security', 'max-age=31536000');
     out.headers.set('x-content-type-options', 'nosniff');
     return out;
@@ -208,8 +219,11 @@ async function route(req, env, url, ctx) {
   // The help pages (src/guides.js). An unknown slug falls through to the 404.
   const guide = get && url.pathname.match(/^\/guides(?:\/([a-z0-9-]+))?$/);
   if (guide) {
-    const o = { origin, signed: Boolean(cookieOf(req, OWN)), me: await profOf(cookieOf(req, OWN)) }, html = guide[1] ? guideHtml(guide[1], o) : guidesHtml(o);
-    if (html) return new Response(html, { headers: INDEXED_HEADERS });
+    const o = { origin, signed: Boolean(cookieOf(req, OWN)), me: await profOf(cookieOf(req, OWN)), nonce: nonce() }, html = guide[1] ? guideHtml(guide[1], o) : guidesHtml(o);
+    // A guide with a tool on it runs a script, so it gets the editor's headers, but search engines may list it.
+    const tool = GUIDES.find((g) => g.slug === guide[1])?.tool;
+    const { 'x-robots-tag': _, ...scripted } = tool ? editorHeaders(o.nonce, Boolean(tool.reads)) : {};
+    if (html) return new Response(html, { headers: tool ? scripted : INDEXED_HEADERS });
   }
   // Up to three of the most saved community decks for the front page strip (none if the library is empty or down).
   // The deck TRY_DECK names, if it is set and that deck is up ("try a deck first").
@@ -284,7 +298,7 @@ async function route(req, env, url, ctx) {
     try { b = JSON.parse(t); } catch { b = null; }
     const [uid, key] = b ? await who(env, b.u || cookieOf(req, OWN)) : [];
     if (!uid) return new Response('Not allowed', { status: 403 });
-    const r = await op(env, uid, { op: 'merge', key, src: b.src, title: b.title, cards: b.cards, prog: b.prog, exam: b.exam });
+    const r = await op(env, uid, { op: 'merge', key, src: b.src, title: b.title, cards: b.cards, prog: b.prog, exam: b.exam, plan: b.plan });
     // A new copy saved from a short share link (from: its code) adds one to that link, unless it is their own set.
     if (r?.added && /^[a-z0-9]{10}$/.test(b.from)) ctx?.waitUntil((async () => { try { const s = await readShortLink(env.INDEX, b.from); if (s && s.id === b.src && s.uid !== uid) await countShare(env.INDEX, b.from, 'save'); } catch { console.error('share count failed'); } })());
     return r ? Response.json(r, { headers: { 'cache-control': 'no-store' } }) : new Response('Not allowed', { status: 403 });
@@ -556,7 +570,7 @@ async function route(req, env, url, ctx) {
   // sets page brings along any set kept here.
   const mine = get && url.pathname.match(/^\/new(?:\/([0-9a-f]{12}))?$/);
   if (mine) {
-    if ((await who(env, cookieOf(req, OWN)))[0]) return go(mine[1] || url.searchParams.has('edit') ? '/study' : `/study/new${['paste', 'upload'].filter((k) => url.searchParams.has(k)).map((k) => `?${k}=${url.searchParams.get(k) === 'quizlet' ? 'quizlet' : 1}`)[0] || ''}`);
+    if ((await who(env, cookieOf(req, OWN)))[0]) return go(mine[1] || url.searchParams.has('edit') ? '/study' : `/study/new${newQuery(url.searchParams)}`);
     const n = nonce();
     if (mine[1]) return new Response(cardsHtml({ title: 'your set', cards: [], device: mine[1], nav: { signed: false, back: { href: '/new', label: 'your sets' } } }, n), { headers: pageHeaders(n, true) });
     const { 'x-robots-tag': _, ...headers } = editorHeaders(n);
@@ -599,7 +613,7 @@ async function route(req, env, url, ctx) {
   if (sp && (get || (req.method === 'POST' && url.pathname === '/study'))) {
     if (req.method === 'POST') {
       if (!sameSite(req, env)) return new Response('Not allowed', { status: 403 });
-      const f = new URLSearchParams((await req.text()).slice(0, 120000));
+      const f = new URLSearchParams((await readCapped(req, 3e6)) || ''); // 300 full cards fit in any alphabet
       const u = f.get('u');
       const [uid, key] = await who(env, u);
       if (!uid) return expired();
@@ -610,7 +624,7 @@ async function route(req, env, url, ctx) {
         return r.kind === 'clerk' ? leaveTo(dropOwn, `del.${uid}`) : clearSite(go('/', dropOwn));
       }
       const del = f.get('del') && f.get('act') === 'cards_edit';
-      const r = await op(env, uid, { op: 'act', key, act: del ? 'delete' : f.get('act'), v: del ? `cards:${f.get('v')}` : f.get('v'), title: f.get('title'), text: f.get('text'), cards: f.get('cards'), days: f.get('days'), subject: f.get('subject'), name: f.get('name'), pic: f.get('pic') });
+      const r = await op(env, uid, { op: 'act', key, act: del ? 'delete' : f.get('act'), v: del ? `cards:${f.get('v')}` : f.get('v'), title: f.get('title'), text: f.get('text'), cards: f.get('cards'), exam: f.get('exam'), off: f.get('off'), days: f.get('days'), subject: f.get('subject'), name: f.get('name'), pic: f.get('pic') });
       // The one-press share (src/frame.js SHARE_JS) asks for the link as JSON; the form alone goes on to /me.
       if (f.get('act') === 'share' && req.headers.get('accept') === 'application/json') return Response.json({ url: r?.url || null }, { status: r?.url ? 200 : 404, headers: { 'cache-control': 'no-store' } });
       const back = f.get('back'), why = r?.ok === false && /^[a-z]{1,12}$/.test(r.why || '') ? r.why : '';

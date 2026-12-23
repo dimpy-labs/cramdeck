@@ -472,12 +472,13 @@ const $=(x)=>document.getElementById(x),save=()=>{ver++;localStorage.setItem(K,J
 // agrees. An answer to a send made before their latest change is not taken: that change goes up first.
 const M0=new URLSearchParams(location.search).get('m');
 const O=${data(raw.own ? raw.own.u : '')};try{localStorage.removeItem(K+'-o')}catch(e){}
-let syncT=0,examSend,planSend,modeSend,resetSend,ver=0,fails=0;function push(){if(!O)return;clearTimeout(syncT);syncT=setTimeout(sync,1200)}
+// heard: the account's own plan has arrived, so a first goal is worked out from the days they really study.
+let heard=!O,syncT=0,examSend,planSend,modeSend,resetSend,ver=0,fails=0;function push(){if(!O)return;clearTimeout(syncT);syncT=setTimeout(sync,1200)}
 const retry=()=>{fails++;clearTimeout(syncT);syncT=setTimeout(sync,Math.min(6e4,2e3*2**fails))};
 async function sync(){if(!O)return;const v=ver;try{const r=await fetch((D.api||location.pathname)+'/progress',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({o:O,prog:S,exam:examSend,plan:planSend,mode:modeSend,reset:resetSend,rv:rvSend})});
 if(!r.ok){if(r.status===403){localStorage.removeItem(K+'-o');syncNote(false)}else retry();netUi();return}const j=await r.json();if(!j||!j.cards)return;fails=0;netUi();if(v!==ver)return push();S=j.cards;localStorage.setItem(K,JSON.stringify(S));
 if(typeof j.rv==='boolean')localStorage.setItem(K+'-rv',j.rv?'1':'0');rvSend=undefined;
-if(j.exam)localStorage.setItem(K+'-exam',j.exam);else if(examSend==='')localStorage.removeItem(K+'-exam');examSend=undefined;if(j.plan)localStorage.setItem(K+'-plan',JSON.stringify(j.plan));if(j.mode)localStorage.setItem(K+'-mode',j.mode);planSend=modeSend=resetSend=undefined;pace();sub();if(!$('ov').hidden)overview();syncNote(true);
+if(j.exam)localStorage.setItem(K+'-exam',j.exam);else if(examSend==='')localStorage.removeItem(K+'-exam');examSend=undefined;if(j.plan)localStorage.setItem(K+'-plan',JSON.stringify(j.plan));if(j.mode)localStorage.setItem(K+'-mode',j.mode);planSend=modeSend=resetSend=undefined;heard=true;pace();sub();if(!$('ov').hidden)overview();syncNote(true);
 if(!rvTouched&&!doneN&&!shown&&!i&&mode==='flip'&&rv!==rvWant()){rv=rvWant();build()}rvUi()}catch(e){retry();netUi()}}
 // Signed in (opened from their study page): a way back to it.
 function syncNote(on){$('sync').textContent=on?'progress syncs to your account.':'progress stays on this device.'}
@@ -545,7 +546,7 @@ let perNow=0;
 function pace(){const e=examDate(),left=daysLeft();$('examIn').value=e;$('examChip').classList.toggle('on',Boolean(e));if(!e||!left){$('paceBox').hidden=true;return}
 const p=P(),todo=D.cards.filter((_,n)=>!(S[n]&&S[n].s>=2)).length,sd=studyDaysLeft(),per=Math.ceil(todo/sd),when=new Date(e+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).toLowerCase();perNow=per;
 const some=p.days&&p.days.includes(0);$('paceBox').hidden=false;$('pace').textContent='exam '+when+', '+left+' day'+(left===1?'':'s')+' out. '+(crunch()?'crunch mode: your weakest cards come first.':!todo?'every card is known. keep them fresh until then.':!studyDay(new Date())?'today is a rest day in your plan.':'learn about '+per+' card'+(per===1?'':'s')+(some?' a study day':' a day')+' to be ready.');
-if(!todo||crunch())$('catch').hidden=true;else if(!p.goal){setP({...p,goal:per});$('catch').hidden=true}
+if(!todo||crunch())$('catch').hidden=true;else if(!p.goal){if(heard)setP({...p,goal:per});$('catch').hidden=true}
 else if(per>p.goal&&p.snooze!==localDay()){const behind=(per-p.goal)*sd;$('catchH').textContent='you are about '+behind+' card'+(behind===1?'':'s')+' behind';$('catchP').textContent='to be ready by the exam, learn '+per+' a '+(some?'study ':'')+'day instead of '+p.goal+' for the next '+sd+' '+(some?'study ':'')+'day'+(sd===1?'':'s')+'.';$('catch').hidden=false}
 else $('catch').hidden=true;
 const dd=$('days');dd.innerHTML='';'smtwtfs'.split('').forEach((c,k)=>{const b=document.createElement('button');b.type='button';b.className='chip'+((!p.days||p.days[k]!==0)?' on':'');b.textContent=c;b.setAttribute('aria-label',['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][k]);

@@ -205,7 +205,9 @@ export class Account {
       // A copy saved from a crew paces to the crew's exam date.
       const exam = /^\d{4}-\d\d-\d\d$/.test(body.exam || '') ? { exam: body.exam } : {};
       if (id && !was) return { ok: false, why: 'gone' };
-      if (cards.length) await putPage(env, 'cards', { ...(was || {}), title: String(body.title || was?.title || '').trim().slice(0, 80) || 'Flashcards', cards, ...exam }, id || undefined);
+      const at = cards.length ? await putPage(env, 'cards', { ...(was || {}), title: String(body.title || was?.title || '').trim().slice(0, 80) || 'Flashcards', cards, ...exam }, id || undefined) : null;
+      // The weekdays off picked on the calculator guide (0 is Sunday), saved like the set page's own exam plan.
+      if (at && !was && exam.exam && /^[0-6]{1,6}$/.test(body.off || '')) await syncProgress(env, at, {}, undefined, { at: Date.now(), days: [0, 1, 2, 3, 4, 5, 6].map((k) => (body.off.includes(k) ? 0 : 1)) });
       if (cards.length && was) await remapProgress(env, id, was.cards, cards);
       return { ok: Boolean(cards.length), why: cards.length ? null : 'no cards' };
     }

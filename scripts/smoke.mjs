@@ -520,6 +520,23 @@ try {
     const r = [moved, mine, (await w.req(link)).status].join('|');
     return r === 'true|true|404' || r;
   });
+  // The guides with a tool on them (src/guidetools.js).
+  await check('the calculator guide and the new set agree, days off and all, for a visitor', async () => {
+    await send('Network.clearBrowserCookies'); await go('/guides/flashcards-per-day');
+    const per = await js(`${$}$('cN').value=12;$('cN').dispatchEvent(new Event('input',{bubbles:true}));const d=qa('.wdays button');d[0].click();d[6].click();return $('cP').textContent`);
+    await act(`${$}$('cA').click();`);
+    await act(`${$}$('title').value='Calc';$('toPaste').click();$('pasteText').value=Array.from({length:12},(_,k)=>'t'+k+' - d'+k).join(String.fromCharCode(10));$('editor').requestSubmit();`); await sleep(1200);
+    const r = await js(`${$}return $('pace').textContent+'|'+qa('#days .chip').map((x)=>x.classList.contains('on')?1:0).join('')`);
+    return (r.includes(`learn about ${per} card`) && r.endsWith('|0111110')) || `${per}|${r}`;
+  });
+  await check('the PowerPoint guide reads a file and hands its cards to the editor, with nothing sent', async () => {
+    await go('/guides/powerpoint-to-flashcards'); posts.length = 0;
+    await js(`${$}const f=new File(['# Cells\\n- Osmosis: water moving\\n- ATP: energy\\n'],'bio.md');const t=new DataTransfer();t.items.add(f);$('pFile').files=t.files;$('pFile').onchange()`); await sleep(900);
+    const seen = await js(`${$}return $('pH').textContent`);
+    await act(`${$}$('pGo').click();`); await sleep(500);
+    const r = await js(`${$}return [$('title').value,qa('.cardrow').length,$('note').textContent].join('|')`);
+    return (seen === '2 cards from bio.md' && r.startsWith('bio|2|2 cards from bio.md') && !posts.length) || `${seen}|${r}|${posts}`;
+  });
 } finally {
   sock.close(); chrome.kill(); server.close();
   await sleep(300);

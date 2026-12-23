@@ -77,7 +77,7 @@ export const FRAME_CSS = `.skip{position:absolute;left:-99rem;top:.6rem;z-index:
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(4,1fr);background:var(--paper);border-top:1.5px solid var(--line2);padding:0 0 env(safe-area-inset-bottom)}
 .tabs a{display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.45rem 0 .5rem;min-height:3.6rem;color:var(--muted);text-decoration:none;font-size:.8125rem;font-weight:600}
 .tabs svg{width:1.5rem;height:1.5rem;padding:.12rem 1rem;box-sizing:content-box;border-radius:99px}.tabs a[aria-current]{color:var(--ink)}.tabs a[aria-current] svg{background:var(--hl-soft)}
-@media (max-width:759px){body.has-tabs{padding-bottom:calc(3.9rem + env(safe-area-inset-bottom))}body:has(input:focus,textarea:focus) .tabs{display:none}}
+@media (max-width:759px){body.has-tabs{padding-bottom:calc(3.9rem + env(safe-area-inset-bottom))}body:has(input:focus,textarea:focus) .tabs{display:none}body.has-tabs:has(input:focus,textarea:focus){padding-bottom:0}}
 @media (min-width:760px){.tabs{display:none}}
 dialog.dlg{border:0;padding:1.3rem 1.25rem max(1.3rem,env(safe-area-inset-bottom));background:var(--card);color:var(--ink);width:100%;max-width:100%;margin:auto 0 0;border-radius:1.4rem 1.4rem 0 0;max-height:85vh;overflow:auto;border:1.5px solid var(--line);box-shadow:0 12px 30px -10px rgba(0,0,0,.3)}
 dialog.dlg::backdrop{background:rgba(22,22,22,.5)}

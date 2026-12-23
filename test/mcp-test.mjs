@@ -557,3 +557,11 @@ test('an app connected before editing was added keeps what it had and is asked t
   assert.equal((await call(w, t, 'get_set', { set_id: id })).data.cards[0].progress, 'new');
   assert.equal((await call(w, t, 'get_set', { set_id: id })).data.cards[0].position, 1);
 });
+
+test('the chatgpt steps turn no plan away, and give anyone without the button a way that works', async () => {
+  const w = await world(), html = await (await w.req('/connect')).text();
+  assert.match(html, /add custom mcp server<\/b>\? ask chatgpt for cards/); assert.match(html, /continue to cramdeck/);
+  assert.doesNotMatch(html, /developer mode|business, enterprise/);
+  // Signed out, the link opens the editor that needs no account.
+  assert.match(html, /href="\/new\?paste">paste a list/); assert.equal((await w.req('/new?paste')).status, 200);
+});

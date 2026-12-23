@@ -1,8 +1,10 @@
-// The help pages people find through search: /guides lists them, /guides/<slug> is one. No script on any of them.
-// Each answers its question for someone who never uses Cramdeck. The steps come from the help pages in `sources`. When
+// The help pages people find through search: /guides lists them, /guides/<slug> is one. Only a guide with a `tool`
+// (src/guidetools.js) runs a script. Each answers its question for someone who never uses Cramdeck. The steps come from the help pages in `sources`. When
 // they are checked again, change `checked` on that guide.
 import { page } from './community.js';
 import { esc } from './frame.js';
+import { connectSteps, STEPS_CSS } from './connect.js';
+import { TOOL_CSS, CALC, SLIDES, ASK, PER_DAY_TABLE } from './guidetools.js';
 
 const QUIZLET = ['quizlet: exporting your sets', 'https://help.quizlet.com/hc/en-us/articles/360034345672-Exporting-your-sets'];
 const KNOWT = ['knowt: exporting your flashcards', 'https://help.knowt.com/en/articles/10714472-how-can-i-export-my-flashcards'];
@@ -26,6 +28,40 @@ const ANKI_WRONG = `<li><b>a card did not show up as new.</b> its front matches 
 <li><b>you are on a phone.</b> ankidroid cannot open text files. import on a computer, then sync the computer and the phone with a free ankiweb account.</li>`;
 
 export const GUIDES = [
+  { slug: 'flashcards-per-day', title: 'how many flashcards a day before my exam?', checked: 'December 2026', tool: CALC,
+    sources: [['anki manual: deck options', 'https://docs.ankiweb.net/deck-options.html']], how: 'cramdeck is not connected to anki.',
+    desc: 'Type how many flashcards you have and your exam date to see how many new cards to learn a day, with your days off taken out.',
+    sub: 'put in your cards and your exam date. free, no sign-up.',
+    body: `<h2>how it is worked out</h2><p>take the cards you don't know yet and divide by the days you will study before the exam. round up. 120 cards over 14 days is 9 a day. with weekends off, those two weeks have 10 study days, so it is 12.</p>
+<h2>cards a day at a glance</h2><p>if you study every day.</p>${PER_DAY_TABLE}
+<h2>leave room for reviews</h2><p>this counts new cards only. the ones you learned earlier come back for review on top. anki's manual says 20 new cards a day, kept up, means roughly 200 reviews a day. a few weeks won't get you that high, but reviews do pile up.</p>
+<p>learn a few extra in the first days, so your last days are free for the cards you keep missing.</p>
+<h2>if the number is too big</h2><ul><li><b>cut cards first.</b> take out what you already know and what the exam won't ask.</li><li><b>start with what is worth the most.</b> do the chapters your professor spent the most time on, and leave the small details for last.</li><li><b>split the day.</b> 30 cards is easier as 15 in the morning and 15 at night.</li></ul>`,
+    oursH: 'let cramdeck keep count', ours: `<p>cramdeck is our free flashcard site. press <b>make a set for this exam</b> above and your date and days off come with you. add your cards, and the set's page keeps the count from there. without an account the set stays in that browser.</p>`,
+    next: 'powerpoint-to-flashcards' },
+  { slug: 'powerpoint-to-flashcards', title: 'turn a powerpoint into flashcards without uploading it', checked: 'December 2026', tool: SLIDES,
+    sources: [['google: download a file', 'https://support.google.com/docs/answer/49114']], how: 'we ran the examples above through this page. cramdeck is not connected to google, apple or microsoft.',
+    desc: 'Drop a .pptx and get flashcards. Your own browser reads the slides, so the file is never uploaded, and no AI is used. Free, no sign-up.',
+    sub: 'your browser reads the slides. the file never leaves your device.',
+    body: `<h2>what it makes from a slide</h2><ul><li><b>a term and its meaning on one line</b> become a card. "osmosis - water moving across a membrane" is one.</li><li><b>a title with bullets under it</b> becomes one card, with the title on the front and the bullets on the back.</li><li><b>a table with two columns</b> becomes a card for each row.</li></ul>
+<p>it works by rules like these, with no ai. anything that fits none of them, speaker notes too, is kept in a list so you can turn it into cards yourself.</p>
+<h2>what it does badly</h2><ul><li><b>pictures and diagrams.</b> it reads text, so words inside an image are missed. make those cards yourself. if a slide is only a picture, with no typed title, you can save the slides as a pdf and drop that. it tries to read the words off the first 30 pages like that.</li><li><b>slides packed with bullets.</b> they turn into very long cards. split them before you study.</li><li><b>slides with only a few words.</b> it can't fill in what your professor said out loud.</li></ul>
+<h2>if your file is something else</h2><ul><li><b>google slides:</b> open the slides, press <b>file</b>, then <b>download</b>, and pick powerpoint.</li><li><b>keynote:</b> export it as a powerpoint first.</li><li><b>an older .ppt file:</b> open it in powerpoint and save it as .pptx.</li><li><b>pdf, word or a photo of notes:</b> drop it in the same box.</li></ul>
+<h2>see for yourself that nothing is uploaded</h2><p>open this page, then go offline. on a phone, turn on airplane mode and check that wifi is off. add your powerpoint and the cards still show up. go back online before you save them.</p>`,
+    oursH: 'then study them', ours: `<p>press <b>check and save them</b>, fix what it got wrong, and study right away. it is free, with no sign-up to start. without an account the cards stay in that browser. with one, the cards you save are kept in your account, and the powerpoint still is not. a set holds up to 300 cards.</p>`,
+    next: 'flashcards-with-claude-or-chatgpt' },
+  { slug: 'flashcards-with-claude-or-chatgpt', title: 'how to make flashcards with claude or chatgpt', checked: 'December 2026', tool: ASK,
+    sources: [['claude: custom connectors', 'https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp']], how: 'we tested the prompt on claude. cramdeck is not made by anthropic or openai.',
+    desc: 'A prompt to copy that asks Claude or ChatGPT for flashcards from your notes, how to get the answer into a set, and what to check first.',
+    sub: 'copy this prompt, add your notes, and paste the answer into a set.',
+    body: (url) => `<h2>steps</h2><ol><li>press <b>copy the prompt</b> and paste it into a new chat in claude or chatgpt.</li><li>paste your notes under it, or attach the file, and send it.</li><li>copy the whole answer with the copy button under it, so the ## lines come along.</li><li>press <b>paste the cards it gives you</b> above and paste it in. you see how many cards it found before you save.</li></ol>
+<h2>what comes back</h2><p>one card a line. a line with ## starts a chapter.</p><pre>## active transport
+active transport - moves substances from low to high concentration using atp
+sodium potassium pump - moves 3 sodium out and 2 potassium in for each atp</pre>
+<h2>check them before you study</h2><ul><li><b>read every card once against your notes.</b> an ai can get a fact wrong and sound sure about it.</li><li><b>look for two answers on one card.</b> ask it to split those.</li><li><b>got bullets, bold or a table?</b> reply "send that again as plain lines, term - definition".</li><li><b>got too few?</b> send one chapter at a time instead of the whole class.</li></ul>
+<h2>or skip the copy and paste</h2><p>add cramdeck to your claude or chatgpt once. after that you can say "make a cramdeck set from these notes" and the set shows up in your cramdeck account, under your sets. this way needs a free account.</p>${connectSteps(url)}`,
+    oursH: 'where the cards end up', ours: `<p>in a set on cramdeck, our free flashcard site. cards you paste in stay in that browser until you sign up, and you can study them right away. a set holds up to 300 cards. to move them to anki later, press <b>download for anki</b> on the set.</p>`,
+    next: 'flashcards-per-day' },
   { slug: 'export-quizlet-set', title: 'how to export a quizlet set', checked: 'December 2026', sources: [QUIZLET],
     desc: 'Export a Quizlet set you made as plain text: the steps, which separators to pick, what gets left out, and what to do if Export is missing.',
     sub: 'copy your cards out as plain text, ready to paste somewhere else.',
@@ -77,22 +113,24 @@ export const GUIDES = [
 ];
 
 const CSS = `.doc{line-height:1.55;color:var(--ink2)}.doc h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.35rem;line-height:1.25;color:var(--ink);margin:1.8rem 0 .6rem}.doc p{margin:0 0 .8rem}.doc>p:first-child{font-size:1.125rem;color:var(--ink)}.doc ol,.doc ul{padding-left:1.4rem;margin:0 0 .8rem}.doc li{margin:0 0 .5rem}.doc b{color:var(--ink)}.doc a{color:var(--ink);font-weight:600}.doc .src{font-size:.875rem;color:var(--muted);border-top:1px solid var(--line);margin:1.8rem 0 0;padding-top:1rem}
+.doc table{width:100%;border-collapse:collapse;margin:0 0 .8rem;font-variant-numeric:tabular-nums}.doc th,.doc td{text-align:right;padding:.55rem .3rem;border-bottom:1px solid var(--line);color:var(--ink)}.doc th{font-weight:650;font-size:.875rem}.doc tr>:first-child{text-align:left}.doc>pre{margin:0 0 .8rem;padding:1rem 1.1rem;border-radius:1rem;background:var(--soft);color:var(--ink);font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 .gl{display:grid;gap:.75rem}.gl .deck span{color:var(--ink2);line-height:1.45}`;
 const frame = (o) => page({ w: 'w-read', tabbed: false, css: CSS, ...o });
 
 export function guidesHtml({ origin, signed = false, me = null }) {
-  return frame({ title: 'flashcard guides · cramdeck', signed, me, index: `${origin}/guides`, desc: 'Short guides to getting your flashcards out of Quizlet and Knowt and into Anki.', h1: 'guides', sub: 'getting your flashcards from one app to another.',
+  return frame({ title: 'flashcard guides · cramdeck', signed, me, index: `${origin}/guides`, desc: 'Short guides to making flashcards from slides or with AI, planning them around an exam, and moving them between Quizlet, Knowt and Anki.', h1: 'guides', sub: 'making flashcards, planning them, and moving them between apps.',
     body: `<div class="gl">${GUIDES.map((g) => `<a class="deck" href="/guides/${g.slug}"><b>${esc(g.title)}</b><span>${esc(g.sub)}</span></a>`).join('\n')}</div>` });
 }
 
 // One guide, or null for a slug that is not one.
-export function guideHtml(slug, { origin, signed = false, me = null }) {
+export function guideHtml(slug, { origin, signed = false, me = null, nonce = '' }) {
   const g = GUIDES.find((x) => x.slug === slug);
   if (!g) return null;
   const next = GUIDES.find((x) => x.slug === g.next);
-  return frame({ title: g.title, signed, me, index: `${origin}/guides/${g.slug}`, desc: g.desc, back: { href: '/guides', label: 'guides' }, h1: esc(g.title), sub: esc(g.sub),
-    body: `<div class="doc">${g.body}
-<h2>or study it on cramdeck</h2>${g.ours}
+  const t = g.tool, body = typeof g.body === 'function' ? g.body(`${origin}/mcp`) : g.body;
+  return frame({ css: t ? `${CSS}${STEPS_CSS}${TOOL_CSS}${t.css}` : CSS, title: g.title, signed, me, index: `${origin}/guides/${g.slug}`, desc: g.desc, back: { href: '/guides', label: 'guides' }, h1: esc(g.title), sub: esc(g.sub),
+    body: `${t ? t.html : ''}<div class="doc">${body}
+<h2>${g.oursH || 'or study it on cramdeck'}</h2>${g.ours}
 <h2>next guide</h2><p><a href="/guides/${next.slug}">${esc(next.title)}</a></p>
-<p class="src">checked ${g.checked} from the help pages, not from inside an account, so a button may have moved. sources: ${g.sources.map(([label, href]) => out(href, esc(label))).join(', ')}. cramdeck is not connected to any of them.</p></div>` });
+<p class="src">checked ${g.checked}${g.how ? `. ${g.how}` : ' from the help pages, not from inside an account, so a button may have moved.'} ${g.sources.length === 1 ? 'source' : 'sources'}: ${g.sources.map(([label, href]) => out(href, esc(label))).join(', ')}.${g.how ? '' : ' cramdeck is not connected to any of them.'}</p></div>${t ? `<script nonce="${nonce}">${t.js}</script>` : ''}` });
 }
