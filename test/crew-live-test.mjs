@@ -575,3 +575,11 @@ test('a big round saves a few people at a time and the alarm does the rest, each
   assert.deepEqual(left, [7, 3, 0, 0]);
   assert.equal((await getGoal(db, id)).done, 22);
 });
+
+test('a username is the name in the room, and its first letter, not the @, stands for it', async (t) => {
+  const { db, rae, sam, join, room, id } = await crewWorld(t);
+  db.db.prepare('INSERT INTO usernames (name, uid, at) VALUES (?, ?, 1)').run('sammy', B);
+  await join(rae); await join(sam);
+  assert.deepEqual(room().names().sort(), ['@sammy', 'Rae']);
+  assert.match(await (await rae.get(`/crews/${id}/live`)).text(), /replace\(\/\^@\//);
+});

@@ -63,7 +63,7 @@ test('community: profile, publish, search, open, study, save, report, unpublish'
   await rae.post({ act: 'publish', v: setId, subject: 'Biology' });
   assert.equal(INDEX.db.prepare('SELECT count(*) AS n FROM library').get().n, 1);
   const list = await (await req('/community?q=biology')).text();
-  assert.match(list, /<b>Bio 101 cells<\/b><span class="tags"><span class="subj">Biology<\/span>/);
+  assert.match(list, />Bio 101 cells<\/a><\/b><span class="tags"><span class="subj">Biology<\/span>/);
   assert.match(list, /<span>Rae S<\/span><span class="n">3 cards<\/span>/);
   assert.doesNotMatch(list, new RegExp(A)); // the owner's account id never shows
   assert.match(await (await req('/community?q=chemistry')).text(), /nothing matches "chemistry" yet/);

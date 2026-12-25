@@ -13,7 +13,10 @@ import { vendorAsset, VENDOR } from './vendor.js';
 import { IMPORTER_JS } from './importer.js';
 import { mcpRoute, MCP_COOKIE, dropReturn } from './mcp.js';
 import { makeGuest, updateGuest, stopGuest, readGuest, reportGuest } from './guestshare.js';
-import { search, subjects, listed, getDeck, countSave, countStudied, trends, report, tellReport, cleanName, HIDE_AT } from './library.js';
+import { search, subjects, listed, decksOf, isOurs, getDeck, countSave, countStudied, trends, report, tellReport, cleanName, HIDE_AT } from './library.js';
+import { checkUsername, whoseName, listedNames, ideasFor } from './usernames.js';
+import { welcomeHtml } from './welcome.js';
+import { personHtml } from './person.js';
 import { myCrews, isMember, getCrew, crewByCode, crewPage, makeCrew, joinCrew, addDeck, getDeck as crewDeck, removeDeck, setExam, newCode, getGoal, setGoal, endGoal, countCards, leave, removeMember, endCrew } from './crews.js';
 import { getChapters, chapterAct, chaptersHtml, CHAPTERS_CSS } from './crew-chapters.js';
 import { report as reportCards, cardSlots, toughCards, TOUGH_SEND, CARD_SEND } from './crew-cards.js';
@@ -190,17 +193,18 @@ async function route(req, env, url, ctx) {
     return r;
   };
   // The signed-in person's name and picture, for the "you" chip in the top bar on every page.
-  const profOf = async (u) => { const [puid, pkey] = u ? await who(env, u) : []; const r = puid && await op(env, puid, { op: 'me', key: pkey }); return r?.profile ? { name: r.profile.name, pic: r.profile.pic } : null; };
+  const profOf = async (u) => { const [puid, pkey] = u ? await who(env, u) : []; const r = puid && await op(env, puid, { op: 'me', key: pkey }); return r?.profile ? { name: r.profile.name, own: r.profile.own, pic: r.profile.pic } : null; };
   // A texted link with a live token (tok, for uid and key; clean is the address without it) signs in only after a
   // same-site POST from the confirm page (PR2 N1, login CSRF): a GET never sets the cookie. Already signed in to this
   // account on this browser (a live cookie, same uid and key): straight to the clean address.
   // The names are cleaned (P3-L2: no control or bidi characters, 30 at most) so a name cannot fake punctuation or turn
   // text around, and the page says to tap back if they did not ask for the link. Switching keeps "stay" as the main button.
+  // It says the account's display name, since they may never have seen a username we made up.
   const viaLink = async (tok, uid, key, clean) => {
     const c = cookieOf(req, OWN), [cuid, ckey] = c ? await live(env, c) : [];
     if (cuid === uid && ckey === key) return go(clean);
-    const y = cleanName((await profOf(tok))?.name) || 'this account';
-    const x = cuid ? cleanName((await profOf(c))?.name) || 'this account' : null;
+    const y = cleanName((await profOf(tok))?.own) || 'this account';
+    const x = cuid ? cleanName((await profOf(c))?.own) || 'this account' : null;
     const fields = { u: tok, to: clean }, back = 'if you did not just ask dimpy or google for this link, tap back.';
     return x
       ? gone(`Switch to ${y}?`, `You are signed in as ${x}. This link is for ${y}. ${back}`, 200, { action: '/signin', fields, label: 'switch', primary: 'alt', alt: { href: '/study', label: `stay as ${x}` } })
@@ -208,10 +212,10 @@ async function route(req, env, url, ctx) {
   };
   if (get && url.pathname === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nDisallow: /address\n\nSitemap: ${origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
   if (get && url.pathname === '/sitemap.xml') {
-    // Every page meant for search engines, and every community deck that is up.
-    let decks = [];
-    try { decks = env.INDEX ? await listed(env.INDEX) : []; } catch { decks = []; }
-    const urls = ['/', '/new', '/community', '/connect', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`), '/privacy', '/terms', ...decks.map((id) => `/community/${id}`)];
+    // Every page meant for search engines, every community deck that is up, and the pages of who published them.
+    let decks = [], names = [];
+    try { if (env.INDEX) { decks = await listed(env.INDEX); names = await listedNames(env.INDEX, env.OFFICIAL_UIDS); } } catch { /* the rest of the list still goes out */ }
+    const urls = ['/', '/new', '/community', '/connect', '/guides', ...GUIDES.map((g) => `/guides/${g.slug}`), '/privacy', '/terms', ...decks.map((id) => `/community/${id}`), ...names.map((x) => `/@${x}`)];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${origin}${u}</loc></url>`).join('\n')}\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
   }
   // How to add Cramdeck to Claude or ChatGPT (src/connect.js).
@@ -377,16 +381,16 @@ async function route(req, env, url, ctx) {
     if (t0 === null) return new Response('Too large', { status: 413 });
     let b = null;
     try { b = JSON.parse(t0); } catch { b = null; }
-    const u = b?.token ? await clerkCallback(env, b.token, b.name, op) : null;
-    if (!u) return Response.json({ ok: false }, { status: 401, headers: { 'cache-control': 'no-store' } });
-    return Response.json({ ok: true, to: '/study' }, { headers: { 'set-cookie': ownCookie(u), 'cache-control': 'no-store' } });
+    const d = b?.token ? await clerkCallback(env, b.token, b.name, op) : null;
+    if (!d) return Response.json({ ok: false }, { status: 401, headers: { 'cache-control': 'no-store' } });
+    return Response.json({ ok: true, to: d.fresh ? '/welcome' : '/study' }, { headers: { 'set-cookie': ownCookie(d.u), 'cache-control': 'no-store' } });
   }
   if (get && url.pathname === '/signin/google') return googleOn(env) ? googleStart(env) : gone('Not yet', 'Google sign-in is not on yet.');
   if (get && url.pathname === '/signin/google/callback') {
-    const u = googleOn(env) && !url.searchParams.get('error') ? await googleCallback(env, url, cookieOf(req, GS_COOKIE), op) : null;
-    if (!u) return go('/', clearGs);
-    const h = new Headers({ location: '/study', 'cache-control': 'no-store' });
-    h.append('set-cookie', ownCookie(u));
+    const d = googleOn(env) && !url.searchParams.get('error') ? await googleCallback(env, url, cookieOf(req, GS_COOKIE), op) : null;
+    if (!d) return go('/', clearGs);
+    const h = new Headers({ location: d.fresh ? '/welcome' : '/study', 'cache-control': 'no-store' });
+    h.append('set-cookie', ownCookie(d.u));
     h.append('set-cookie', clearGs);
     return new Response(null, { status: 303, headers: h });
   }
@@ -428,6 +432,36 @@ async function route(req, env, url, ctx) {
     }
     return new Response('Not allowed', { status: 405 });
   }
+  // A student's public page (src/person.js). Some apps write the @ as %40. Our own decks say Cramdeck, not whose account
+  // they sit in, so they are never on one.
+  const pm = get && env.INDEX && url.pathname.match(/^\/(?:@|%40)([a-z0-9_]{3,20})$/i);
+  if (pm) {
+    const name = pm[1].toLowerCase(), of = await whoseName(env.INDEX, name);
+    if (!of) return gone('Nobody here', 'No one has this username right now.');
+    if (url.pathname !== `/@${name}`) return go(`/@${name}`);
+    const mine = cookieOf(req, OWN), [uid, key] = mine ? await live(env, mine) : [];
+    const [me, pic, decks, trend] = await Promise.all([uid ? op(env, uid, { op: 'me', key }) : null, op(env, of, { op: 'pic' }), isOurs(env.OFFICIAL_UIDS, of) ? [] : decksOf(env.INDEX, of), trends(env.INDEX)]);
+    // Somebody we gave the name to, with nothing published, never chose to show their picture here.
+    const html = personHtml({ name, pic: pic?.given && !decks.length ? null : pic?.pic || null, decks, trend, signed: Boolean(uid), me: me?.profile, mine: uid === of, origin });
+    return new Response(html, { headers: decks.length ? INDEXED_HEADERS : COMMUNITY_HEADERS });
+  }
+  // Is a username free, asked by the "you" page as it is typed (src/studyhome.js).
+  if (get && url.pathname === '/me/username' && env.INDEX) {
+    const [uid] = cookieOf(req, OWN) ? await live(env, cookieOf(req, OWN)) : [], say = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+    if (!uid) return say({ why: 'out' }, 403);
+    if (await tooMany(env, req, false, `name:${uid}`)) return say({ why: 'slow' }, 429);
+    const r = await checkUsername(env.INDEX, uid, url.searchParams.get('n'));
+    return say(r.why === 'taken' ? { ...r, ideas: await ideasFor(env.INDEX, url.searchParams.get('n').trim().replace(/^@/, '').toLowerCase()) } : r);
+  }
+  // The username step (src/welcome.js): after signing up, and "pick your own" on /me while they have the one we gave them.
+  // What waited for the sign-in (a deck to save, a crew, an AI app) still waits: /study picks it up after.
+  if (get && url.pathname === '/welcome') {
+    const c = cookieOf(req, OWN), [uid, key] = c ? await live(env, c) : [], p = uid && (await op(env, uid, { op: 'me', key }))?.profile;
+    if (!p) return go(clerkOn(env) ? '/signin/clerk' : '/dimpyonboarding');
+    if (!p.user?.given || p.user.next) return go('/study');
+    const n = nonce();
+    return new Response(welcomeHtml(p, c, n, origin), { headers: editorHeaders(n, false) });
+  }
   // A crew's live round (src/crew-live.js): its page, and the socket under /ws. Members only, like the crew's own page.
   const lm = get && env.INDEX && env.ROUND && url.pathname.match(/^\/crews\/([0-9a-f]{12})\/live(\/ws)?$/);
   if (lm) {
@@ -448,7 +482,7 @@ async function route(req, env, url, ctx) {
     const db = env.INDEX;
     const signed = cookieOf(req, OWN);
     const [uid, key] = signed ? await live(env, signed) : [];
-    const meOf = async () => (await op(env, uid, { op: 'me', key })) || { profile: { name: 'a cramdeck student', pic: null }, sets: [] };
+    const meOf = async () => (await op(env, uid, { op: 'me', key })) || { profile: { name: 'a cramdeck student', own: 'a cramdeck student', pic: null }, sets: [] };
     if (cm[2]) {
       const crew = await crewByCode(db, cm[2].toUpperCase());
       if (!crew) return gone('No crew here', 'This invite link has ended, or it was never one.');
@@ -623,10 +657,13 @@ async function route(req, env, url, ctx) {
         if (!r?.deleted) return gone('Not deleted yet', 'Something went wrong and nothing was deleted. Try again in a minute.');
         return r.kind === 'clerk' ? leaveTo(dropOwn, `del.${uid}`) : clearSite(go('/', dropOwn));
       }
+      if (f.get('act') === 'username' && await tooMany(env, req, false, `name:${uid}`)) return Response.json({ ok: false, why: 'slow' }, { status: 429, headers: { 'cache-control': 'no-store' } });
       const del = f.get('del') && f.get('act') === 'cards_edit';
       const r = await op(env, uid, { op: 'act', key, act: del ? 'delete' : f.get('act'), v: del ? `cards:${f.get('v')}` : f.get('v'), title: f.get('title'), text: f.get('text'), cards: f.get('cards'), exam: f.get('exam'), off: f.get('off'), days: f.get('days'), subject: f.get('subject'), name: f.get('name'), pic: f.get('pic') });
       // The one-press share (src/frame.js SHARE_JS) asks for the link as JSON; the form alone goes on to /me.
       if (f.get('act') === 'share' && req.headers.get('accept') === 'application/json') return Response.json({ url: r?.url || null }, { status: r?.url ? 200 : 404, headers: { 'cache-control': 'no-store' } });
+      // The username form says what went wrong beside the field.
+      if (f.get('act') === 'username' && req.headers.get('accept') === 'application/json') return Response.json(r || { ok: false }, { headers: { 'cache-control': 'no-store' } });
       const back = f.get('back'), why = r?.ok === false && /^[a-z]{1,12}$/.test(r.why || '') ? r.why : '';
       const to = /^\/(cards\/[\w.-]{1,160}|set\/[0-9a-f]{8}|me)$/.test(back || '') || (!why && /^\/crews\/[0-9a-f]{12}$/.test(back || '')) ? back : '/study';
       return go(why ? `${to}${to.includes('?') ? '&' : '?'}why=${why}` : to);

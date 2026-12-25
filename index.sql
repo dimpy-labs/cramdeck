@@ -68,3 +68,11 @@ CREATE TABLE IF NOT EXISTS guest_shares (code TEXT PRIMARY KEY, title TEXT NOT N
   hidden INTEGER NOT NULL DEFAULT 0, cards TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS guest_shares_until ON guest_shares (until);
 CREATE TABLE IF NOT EXISTS guest_reports (code TEXT NOT NULL, by TEXT NOT NULL, PRIMARY KEY (code, by));
+-- Usernames (src/usernames.js): name is lowercase, at is when it was claimed (0: we made it up). until is null while it
+-- is in use; a name that was changed or left by a deleted account keeps its row, locked until then, and a deleted
+-- account's has no uid. One in use for each account. Rows past until go the next time anyone claims a name. To take a bad
+-- one back for good (its page ends at once, they are given another, and their 30 day wait still counts):
+--   UPDATE usernames SET until = 9999999999999 WHERE name = '<name>';
+CREATE TABLE IF NOT EXISTS usernames (name TEXT PRIMARY KEY, uid TEXT NOT NULL, at INTEGER NOT NULL, until INTEGER);
+CREATE UNIQUE INDEX IF NOT EXISTS usernames_uid ON usernames (uid) WHERE until IS NULL;
+CREATE INDEX IF NOT EXISTS usernames_all ON usernames (uid);

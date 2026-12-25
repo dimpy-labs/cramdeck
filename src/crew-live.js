@@ -14,6 +14,7 @@ import { pageHeaders } from './cards.js';
 import { cardHtml } from './math.js';
 import { reportKeys, cardKey } from './crew-cards.js';
 import { countCards, getDeck, MAX_MEMBERS, MAX_BATCH } from './crews.js';
+import { NAMED, shown } from './usernames.js';
 
 export const ROUND_MS = 180000, COUNTDOWN = 3000, EACH = 10, MIN_CARDS = 4;
 const SETTLE = 4; // people whose cards are saved in one run
@@ -117,7 +118,7 @@ export class CrewRound {
   async crewNow(crew) {
     const db = this.env.INDEX;
     const [m, d] = await Promise.all([
-      db.prepare('SELECT uid, name FROM crew_members WHERE crew = ?').bind(crew).all(),
+      db.prepare(`SELECT m.uid, ${shown('m.name')} AS name FROM crew_members m ${NAMED('m.uid')} WHERE m.crew = ?`).bind(crew).all(),
       db.prepare('SELECT id, title, n FROM crew_decks WHERE crew = ? AND n >= ? ORDER BY at DESC').bind(crew, MIN_CARDS).all(),
     ]);
     return { members: new Map(m.results.map((x) => [x.uid, x.name])), decks: d.results };
@@ -457,7 +458,7 @@ if(news){told=r.rid;scrollTo(0,0);$('rh').focus({preventScroll:true});say((r.won
 quiet=Date.now()+1200;$('start').disabled=true;setTimeout(room,1250)}}
 
 // The room before and after a round.
-function room(){if(!S||S.phase!=='wait')return;const p=$('ppl');p.replaceChildren(...S.here.map((n)=>{const l=el('li'),i=el('span','pfp none',(n.trim()[0]||'?').toUpperCase());i.setAttribute('aria-hidden','true');l.append(i,el('span','',n));return l}));
+function room(){if(!S||S.phase!=='wait')return;const p=$('ppl');p.replaceChildren(...S.here.map((n)=>{const l=el('li'),i=el('span','pfp none',(n.trim().replace(/^@/,'')[0]||'?').toUpperCase());i.setAttribute('aria-hidden','true');l.append(i,el('span','',n));return l}));
 const d=$('deck'),want=S.deck&&S.decks.some((x)=>x.id===S.deck.id)?S.deck.id:S.decks.length?S.decks[0].id:'';
 // Only a changed list is written again, so nobody's open menu closes when someone walks in.
 const list=JSON.stringify(S.decks);if(list!==decksOn){decksOn=list;d.replaceChildren(...S.decks.map((x)=>{const o=el('option','',x.title+' ('+x.n+' cards)');o.value=x.id;return o}))}if(d.value!==want)d.value=want;

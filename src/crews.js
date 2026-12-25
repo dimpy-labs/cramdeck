@@ -7,6 +7,7 @@
 import { SWEAR } from './profanity.js';
 import { copyCard } from './cards.js';
 import { chapterMemberRows, chapterCrewRows } from './crew-chapters.js';
+import { NAMED, shown } from './usernames.js';
 import { deckRows, changedRows, cardRows, missRows } from './crew-cards.js';
 
 export const MAX_MEMBERS = 50;
@@ -89,7 +90,7 @@ const dropCounts = (db, uid, crew = null, day = today()) => [
 export async function crewPage(db, id) {
   const crew = await getCrew(db, id);
   if (!crew) return null;
-  const members = (await db.prepare('SELECT uid, name, pic, at FROM crew_members WHERE crew = ? ORDER BY at').bind(id).all()).results || [];
+  const members = (await db.prepare(`SELECT m.uid, ${shown('m.name')} AS name, m.pic, m.at FROM crew_members m ${NAMED('m.uid')} WHERE m.crew = ? ORDER BY m.at`).bind(id).all()).results || [];
   const decks = (await db.prepare('SELECT id, owner, set_id, title, n, at FROM crew_decks WHERE crew = ? ORDER BY at DESC').bind(id).all()).results || [];
   const goal = await getGoal(db, id);
   const byUid = Object.fromEntries(members.map((m) => [m.uid, m]));
@@ -112,7 +113,7 @@ export async function newCode(db, crew, uid, old) {
   await db.prepare('UPDATE crews SET code = ? WHERE id = ? AND owner = ? AND code = ?').bind(await freshCode(db), crew, uid, old).run();
 }
 
-// me = { uid, name, pic }. Returns { id } or { why }.
+// me = { uid, own, pic }: own is the display name (src/library.js getProfile). Returns { id } or { why }.
 export async function makeCrew(db, me, name) {
   const n = clean(name, 40);
   if (!n || SWEAR.test(n)) return { why: 'name' };
@@ -120,7 +121,7 @@ export async function makeCrew(db, me, name) {
   const id = hex(6), now = Date.now();
   await db.batch([
     db.prepare('INSERT INTO crews (id, name, code, owner, at) VALUES (?, ?, ?, ?, ?)').bind(id, n, await freshCode(db), me.uid, now),
-    db.prepare('INSERT INTO crew_members (crew, uid, name, pic, at) VALUES (?, ?, ?, ?, ?)').bind(id, me.uid, me.name, me.pic, now),
+    db.prepare('INSERT INTO crew_members (crew, uid, name, pic, at) VALUES (?, ?, ?, ?, ?)').bind(id, me.uid, me.own, me.pic, now),
   ]);
   return { id };
 }
@@ -133,7 +134,7 @@ export async function joinCrew(db, me, code) {
   // Always later than the last to join, so no two members share a moment (removeMember goes by it). The code is checked
   // again as they go in: it may have been changed, or the crew ended, since it was looked up.
   const r = await db.prepare(`INSERT OR IGNORE INTO crew_members (crew, uid, name, pic, at)
-    SELECT id, ?, ?, ?, max(?, coalesce((SELECT max(at) FROM crew_members WHERE crew = crews.id), 0) + 1) FROM crews WHERE id = ? AND code = ?`).bind(me.uid, me.name, me.pic, Date.now(), crew.id, crew.code).run();
+    SELECT id, ?, ?, ?, max(?, coalesce((SELECT max(at) FROM crew_members WHERE crew = crews.id), 0) + 1) FROM crews WHERE id = ? AND code = ?`).bind(me.uid, me.own, me.pic, Date.now(), crew.id, crew.code).run();
   if (!r.meta.changes && !(await isMember(db, crew.id, me.uid))) return { why: 'code' };
   return { id: crew.id, joined: true };
 }

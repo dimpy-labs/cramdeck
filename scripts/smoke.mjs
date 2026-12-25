@@ -90,7 +90,9 @@ const go = async (path) => {
   if (await js('return Boolean(document.querySelector(\'form[action="/signin"]\'))')) await act('document.querySelector(\'form[action="/signin"]\').requestSubmit()');
 };
 let failed = 0;
+// ONLY="part of a name" runs just the steps it is in.
 const check = async (name, fn) => {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   try { const v = await fn(); if (v === true) console.log(`ok    ${name}`); else { failed++; console.log(`FAIL  ${name}: ${JSON.stringify(v)}`); } } catch (e) { failed++; console.log(`FAIL  ${name}: ${e.message}`); }
 };
 const $ = 'const $=(x)=>document.getElementById(x),q=(s)=>document.querySelector(s),qa=(s)=>[...document.querySelectorAll(s)];';
@@ -243,7 +245,7 @@ try {
   await check('community filters narrow to a subject', async () => {
     await go('/community');
     await act(`${$}q('details.filt').open=true;q('#fs').value='bio 101';q('form.find').requestSubmit();`);
-    return (await js(`${$}return location.search.includes('s=bio')&&qa('a.deck').length===1&&!!q('.active')`)) || 'filter not applied';
+    return (await js(`${$}return location.search.includes('s=bio')&&qa('.deck').length===1&&!!q('.active')`)) || 'filter not applied';
   });
   // The crew forms, as the maker (Rae) and a member (Sam).
   await check('crew: add a deck', async () => {
@@ -536,6 +538,19 @@ try {
     await act(`${$}$('pGo').click();`); await sleep(500);
     const r = await js(`${$}return [$('title').value,qa('.cardrow').length,$('note').textContent].join('|')`);
     return (seen === '2 cards from bio.md' && r.startsWith('bio|2|2 cards from bio.md') && !posts.length) || `${seen}|${r}|${posts}`;
+  });
+  // Usernames (src/usernames.js, src/welcome.js).
+  await check('sign-up asks for a username: taken says so and offers others, a free one is claimed with a face', async () => {
+    w.env.INDEX.given = true; w.env.INDEX.db.prepare("INSERT INTO usernames (name, uid, at) VALUES ('gia', 'someone', 1)").run();
+    const { u: nia } = await mockClerkSignIn(w, 'user_nia', 'Nia');
+    await send('Network.clearBrowserCookies'); await go(`/study?u=${nia}`); await go('/welcome');
+    const type = (v) => js(`${$}$('n').value='${v}';$('n').dispatchEvent(new Event('input',{bubbles:true}));for(let k=0;k<40&&!$('say').textContent;k++)await new Promise((r)=>setTimeout(r,100));return $('say').textContent+qa('#under button').length+$('claim').ariaDisabled`);
+    const taken = await type('Gia'), free = await type('nia_s');
+    await js(`${$}qa('#faces button')[2].click();$('f').requestSubmit();for(let k=0;k<40&&$('won').hidden;k++)await new Promise((r)=>setTimeout(r,100))`);
+    const r = [taken, free, await js(`${$}return $('h').textContent+$('bn').textContent`)];
+    await act(`${$}q('#won a').click();`);
+    r.push(await js(`${$}return location.pathname+' '+q('.mechip span').textContent+' '+Boolean(q('.mechip img'))`));
+    return r.join('|') === "taken. try one of these:3true|it's available.0false|it's yours.@nia_s|/study @nia_s true" || r.join('|');
   });
 } finally {
   sock.close(); chrome.kill(); server.close();

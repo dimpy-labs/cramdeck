@@ -25,11 +25,11 @@ Use Cramdeck only for yourself and only lawfully. Don't use it to:
 
 - cheat on an exam or assignment, or break your school's rules
 - share or publish sets that contain someone else's private information, or harass anyone
-- use a name or picture on your profile that is rude, sexual, or someone else's
+- use a name, username or picture on your profile that is rude, sexual, or someone else's
 - put in sets you don't have the right to use, such as a copy of someone else's paid material
 - copy, scrape or take apart the service, or break or overload it
 
-If you break these rules, we may remove a set or stop your access.
+If you break these rules, we may remove a set or a username, or stop your access.
 
 ## 5. Your sets
 
@@ -45,7 +45,7 @@ progress, add to your sets, change or remove their cards, set exam dates, share 
 it does is your doing, and the same rules apply to it. Ask it to share or publish only what you mean others to see. Cards
 an AI writes can be wrong, so check them.
 
-**Publishing to the community.** When you publish a set, you let us show it, with your display name and picture, to
+**Publishing to the community.** When you publish a set, you let us show it, with your username and picture, to
 anyone on the web, including through search engines, and you let other students study it and save their own copies, which stay theirs even
 after you unpublish. Publish only cards you wrote or have the right to share: do not publish material copied from a
 textbook, a paid course or another app. We may hide or remove a published deck or profile, and a deck that several

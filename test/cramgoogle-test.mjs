@@ -46,7 +46,7 @@ test('continue with google: signed state from this browser, our client only, fir
 
   const ok = await cb(state, gs);
   assert.equal(ok.status, 303);
-  assert.equal(ok.headers.get('location'), '/study');
+  assert.equal(ok.headers.get('location'), '/welcome');
   const p = posted.at(-1);
   assert.equal(p.get('client_secret'), 'sec');
   assert.equal(p.get('code'), 'abc');

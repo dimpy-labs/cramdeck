@@ -38,7 +38,7 @@ export async function googleCallback(env, url, cookie, op, now = Date.now()) {
   if (!c?.sub || c.aud !== env.CRAMDECK_GOOGLE_CLIENT_ID || !['accounts.google.com', 'https://accounts.google.com'].includes(c.iss) || !(c.exp * 1000 > now)) return null;
   const id = await userId(env, `google:${c.sub}`);
   const d = await op(env, id, { op: 'google', name: String(c.given_name || '').slice(0, 40) });
-  return d?.u || null;
+  return d?.u ? d : null;
 }
 export const clearGs = `${GS}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 export const GS_COOKIE = GS;

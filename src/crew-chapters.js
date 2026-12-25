@@ -5,6 +5,7 @@
 // every change, so "take it over" on an old page never takes a chapter from someone that page did not name.
 import { SWEAR } from './profanity.js';
 import { addDeck } from './crews.js';
+import { NAMED, shown } from './usernames.js';
 import { esc } from './frame.js';
 import { form, sure } from './crewshtml.js';
 
@@ -20,10 +21,11 @@ const MEMBER = 'EXISTS (SELECT 1 FROM crew_members m WHERE m.crew = crew_chapter
 
 // Every chapter as the page shows it: mine, who has it, or the deck in it. No account id comes back.
 export async function getChapters(db, crew, uid) {
-  const rows = (await db.prepare(`SELECT c.id, c.name, c.rev, c.deck IS NOT NULL AND d.id IS NULL AS gone, d.id AS deck, d.title, d.n, d.owner = ? AS added, a.name AS by,
-    d.id IS NULL AND m.uid IS NOT NULL AND m.uid = ? AS mine, CASE WHEN d.id IS NULL THEN m.name END AS who
+  const rows = (await db.prepare(`SELECT c.id, c.name, c.rev, c.deck IS NOT NULL AND d.id IS NULL AS gone, d.id AS deck, d.title, d.n, d.owner = ? AS added, ${shown('a.name', 'au')} AS by,
+    d.id IS NULL AND m.uid IS NOT NULL AND m.uid = ? AS mine, CASE WHEN d.id IS NULL THEN ${shown('m.name', 'mu')} END AS who
     FROM crew_chapters c LEFT JOIN crew_decks d ON d.id = c.deck AND d.crew = c.crew LEFT JOIN crew_members a ON a.crew = c.crew AND a.uid = d.owner
-    LEFT JOIN crew_members m ON m.crew = c.crew AND m.uid = c.uid WHERE c.crew = ? ORDER BY c.pos, c.id`).bind(uid, uid, crew).all()).results || [];
+    LEFT JOIN crew_members m ON m.crew = c.crew AND m.uid = c.uid
+    ${NAMED('a.uid', 'au')} ${NAMED('m.uid', 'mu')} WHERE c.crew = ? ORDER BY c.pos, c.id`).bind(uid, uid, crew).all()).results || [];
   if (rows.some((r) => r.gone)) await db.prepare(`UPDATE crew_chapters SET deck = NULL WHERE crew = ? AND deck IS NOT NULL AND NOT ${FILLED}`).bind(crew).run();
   return rows;
 }

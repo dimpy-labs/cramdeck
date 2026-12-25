@@ -7,6 +7,7 @@ import { getState, setState } from './state.js';
 import { getPage, copyCard } from './cards.js';
 import { SWEAR } from './profanity.js';
 import { dropCrews } from './crews.js';
+import { usernameOf, claimUsername, giveUsername, ideasFor, asUsername, dropUsernames, NAMED, shown } from './usernames.js';
 
 export const PIC = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
 const PIC_MAX = 24000; // a small square picture, sized down in the browser before it is sent
@@ -20,7 +21,7 @@ export const cleanName = (t) => [...String(t || '').replace(/[\u0000-\u001F\u007
 
 // Our own decks: the accounts in OFFICIAL_UIDS (ids, separated by commas) publish as "Cramdeck" with our mark. It is
 // decided as a deck is read, so the rows, and that person's own profile and crews, keep their own name.
-const isOurs = (uids, uid) => Boolean(uid) && String(uids || '').split(',').some((x) => x.trim() === uid);
+export const isOurs = (uids, uid) => Boolean(uid) && String(uids || '').split(',').some((x) => x.trim() === uid);
 const credit = (r, uids) => (isOurs(uids, r.owner) ? { ...r, author: 'Cramdeck', pic: '/img/study-icon.png', checked: r.owner === STARTER } : r);
 // The starter decks' made-up account (scripts/publish-decks.mjs): every one of their cards was checked twice, so they say so.
 const STARTER = 'cramdeck';
@@ -30,26 +31,47 @@ const NO_NAME = 'a cramdeck student';
 const posing = (env, name) => name !== NO_NAME && !isOurs(env.OFFICIAL_UIDS, env.USER_ID)
   && name.normalize('NFKD').toLowerCase().replace(/[^a-z]/g, (c) => ALIKE[c] || '').includes('cramdeck');
 
-// The profile shown on published decks: a display name (their first name until they change it) and an optional picture.
+// Only a username starts with @, or with a sign that looks like it, or with one behind characters nobody can see.
+const noAt = (name) => name.replace(/^[@\uFE6B\uFF20\s\p{Cf}\u115F\u1160\u2800\u3164\uFFA0]+/u, '');
+
+// A username written while its account was being deleted (wipe in src/account.js) must not stay behind: if the account is
+// gone once the write is done, its usernames are let go again. wipe does the same after it, so whichever is last cleans up.
+const kept = async (env, wrote) => { const r = await wrote; if (await getState(env, 'kind')) return r; await dropUsernames(env.INDEX, env.USER_ID); return null; };
+
+// The profile shown on published decks and in crews: name is what others see, "@" and their username, given here the first
+// time if they have none. user is { name, given, next } (src/usernames.js), or null when the index can't be read: this is
+// on every signed-in page, so those still open, with own, a display name (their first name), in its place. Decks and crews store own, never name.
 // The name is cleaned as it is read too, so a name stored before cleaning never reaches a page as it was.
-export async function getProfile(env) {
+// give: false only reads (the public page, which anyone can open).
+export async function getProfile(env, give = true) {
   let p = {};
   try { p = JSON.parse((await getState(env, 'cram_profile')) || '{}'); } catch { p = {}; }
-  const name = cleanName(p.name || env.NAME);
-  return { name: name && !posing(env, name) ? name : NO_NAME, pic: p.pic || null };
+  const name = noAt(cleanName(p.name || env.NAME)), own = name && !posing(env, name) ? name : NO_NAME;
+  let user = null;
+  try { user = env.INDEX ? await usernameOf(env.INDEX, env.USER_ID) : null; if (give && user && !user.name) user = await kept(env, giveUsername(env.INDEX, env.USER_ID)); } catch { console.error('username lookup failed'); }
+  return { name: user?.name ? `@${user.name}` : own, own, pic: p.pic || null, user };
 }
+// A change with no name in it keeps the display name: with a username, the form has only the picture.
 export async function setProfile(env, change) {
-  const name = cleanName(change.name);
-  const pic = change.pic === '' ? null : change.pic;
-  if (!name || SWEAR.test(name) || posing(env, name)) return { ok: false, why: 'name' };
-  if (pic && (!PIC.test(pic) || pic.length > PIC_MAX)) return { ok: false, why: 'pic' };
   const was = await getProfile(env);
+  const name = change.name == null ? was.own : noAt(cleanName(change.name));
+  const pic = change.pic === '' ? null : change.pic;
+  if (!name || (change.name != null && (SWEAR.test(name) || posing(env, name)))) return { ok: false, why: 'name' };
+  if (pic && (!PIC.test(pic) || pic.length > PIC_MAX)) return { ok: false, why: 'pic' };
   const next = { name, pic: pic === undefined ? was.pic : pic };
   await setState(env, 'cram_profile', JSON.stringify(next));
   // Their published decks carry the new name and picture at once.
   await env.INDEX?.prepare('UPDATE library SET author = ?, pic = ? WHERE owner = ?').bind(next.name, next.pic, env.USER_ID).run();
   await env.INDEX?.prepare('UPDATE crew_members SET name = ?, pic = ? WHERE uid = ?').bind(next.name, next.pic, env.USER_ID).run();
   return { ok: true };
+}
+// Claim or change the username, with the face picked on /welcome, if one was.
+export async function setUsername(env, typed, pic) {
+  if (!env.INDEX) return { ok: false, why: 'off' };
+  const r = await kept(env, claimUsername(env.INDEX, env.USER_ID, typed));
+  if (!r) return { ok: false, why: 'gone' };
+  if (!r.why && pic) await setProfile(env, { pic });
+  return r.why ? { ok: false, ...r, ...(r.why === 'taken' ? { ideas: await ideasFor(env.INDEX, asUsername(typed)) } : {}) } : { ok: true };
 }
 
 export async function publish(env, setId, subject) {
@@ -64,7 +86,7 @@ export async function publish(env, setId, subject) {
   if (old?.hidden) return { ok: false, why: 'hidden' };
   await env.INDEX.prepare(`INSERT INTO library (id, owner, set_id, title, subject, cards, n, author, pic, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (owner, set_id) DO UPDATE SET title = excluded.title, subject = excluded.subject, cards = excluded.cards, n = excluded.n, author = excluded.author, pic = excluded.pic, at = excluded.at`)
-    .bind(old?.id || newId(), env.USER_ID, setId, title, subj, JSON.stringify(cards), cards.length, me.name, me.pic, Date.now()).run();
+    .bind(old?.id || newId(), env.USER_ID, setId, title, subj, JSON.stringify(cards), cards.length, me.own, me.pic, Date.now()).run();
   return { ok: true };
 }
 // Who saved or reported a deck is kept only while the deck is up.
@@ -72,7 +94,7 @@ export const sweep = (db) => db?.batch([db.prepare('DELETE FROM library_saves WH
 // A hidden (reported) deck stays as it is until we look at it: unpublishing and publishing again would clear its reports.
 export async function unpublish(env, setId) { await env.INDEX?.prepare('DELETE FROM library WHERE owner = ? AND set_id = ? AND hidden = 0').bind(env.USER_ID, setId).run(); await sweep(env.INDEX); }
 // Every deletion path (the account's wipe): their community decks and their crews (the ones they made end).
-export async function dropLibrary(env, owner) { await env.INDEX?.prepare('DELETE FROM library WHERE owner = ?').bind(owner).run(); await sweep(env.INDEX); await dropCrews(env.INDEX, owner); }
+export async function dropLibrary(env, owner) { await env.INDEX?.prepare('DELETE FROM library WHERE owner = ?').bind(owner).run(); await sweep(env.INDEX); await dropCrews(env.INDEX, owner); if (env.INDEX) await dropUsernames(env.INDEX, owner); }
 export async function published(env) {
   const r = env.INDEX ? await env.INDEX.prepare('SELECT set_id, id, subject, hidden, saves FROM library WHERE owner = ?').bind(env.USER_ID).all() : { results: [] };
   return Object.fromEntries((r.results || []).map((x) => [x.set_id, { id: x.id, subject: x.subject, saves: x.saves, hidden: Boolean(x.hidden) }]));
@@ -86,9 +108,11 @@ export async function search(db, q, { s = '', sort = 'saved', limit = 30, offici
   const subj = clean(s, 40).toLowerCase();
   const where = [...words.map(() => '(lower(title) LIKE ? OR lower(subject) LIKE ?)'), ...(subj ? ['lower(subject) = ?'] : [])].join(' AND ');
   const args = [...words.flatMap((w) => [`%${w.replace(/[%_]/g, '')}%`, `%${w.replace(/[%_]/g, '')}%`]), ...(subj ? [subj] : [])];
-  const r = await db.prepare(`SELECT id, owner, title, subject, n, author, pic, saves, at FROM library WHERE hidden = 0${where ? ` AND ${where}` : ''} ORDER BY ${sort === 'new' ? 'at DESC' : 'saves DESC, at DESC'} LIMIT ${Math.min(Math.max(Number(limit) || 30, 1), 300) + 1}`).bind(...args).all();
+  const r = await db.prepare(`SELECT l.id, l.owner, l.title, l.subject, l.n, ${shown('l.author')} AS author, l.pic, l.saves, l.at FROM library l ${NAMED('l.owner')} WHERE l.hidden = 0${where ? ` AND ${where}` : ''} ORDER BY ${sort === 'new' ? 'l.at DESC' : 'l.saves DESC, l.at DESC'} LIMIT ${Math.min(Math.max(Number(limit) || 30, 1), 300) + 1}`).bind(...args).all();
   return (r.results || []).map((x) => { const { owner, ...row } = credit(x, official); return row; });
 }
+// The decks one account has up, newest first, for their page (src/person.js).
+export const decksOf = async (db, uid) => (await db.prepare('SELECT id, title, subject, n, saves FROM library WHERE owner = ? AND hidden = 0 ORDER BY at DESC').bind(uid).all()).results;
 // The most common subjects, with how many decks each has, for the filter chips.
 // The decks that are up, for the sitemap (src/index.js).
 export const listed = async (db) => (await db.prepare('SELECT id FROM library WHERE hidden = 0 ORDER BY at DESC LIMIT 5000').all()).results.map((r) => r.id);
@@ -97,7 +121,7 @@ export async function subjects(db) {
   return r.results || [];
 }
 export async function getDeck(db, id, official = '') {
-  const r = /^[0-9a-f]{12}$/.test(id) ? await db.prepare('SELECT * FROM library WHERE id = ? AND hidden = 0').bind(id).first() : null;
+  const r = /^[0-9a-f]{12}$/.test(id) ? await db.prepare(`SELECT l.id, l.owner, l.title, l.subject, l.cards, l.n, ${shown('l.author')} AS author, l.pic, l.saves, l.at FROM library l ${NAMED('l.owner')} WHERE l.id = ? AND l.hidden = 0`).bind(id).first() : null;
   if (!r) return null;
   try { return { ...credit(r, official), cards: JSON.parse(r.cards) }; } catch { return null; }
 }

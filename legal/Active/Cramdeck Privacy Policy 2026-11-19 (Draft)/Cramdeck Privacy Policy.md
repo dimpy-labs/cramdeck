@@ -55,23 +55,32 @@ is hidden), so they follow you to another device. With
 a Clerk or Google account we also keep your time zone, as your browser reports it, so your study day ends at your midnight.
 
 **Your profile:** a display name (your first name until you change it) and, if you add one, a small picture (your own or one of ours). Your
-browser shrinks the picture to 128 by 128 pixels before it is sent. Both show on decks you publish.
+browser shrinks the picture to 128 by 128 pixels before it is sent. Your picture shows on decks you publish, with your username.
+
+**A username:** every account has one. You claim it when you sign up, or we make one up from random words and a number, never from
+your name. It is the name people see on decks you publish and in your crews, and it has a public page at cramdeck.fyi/@username with
+the decks you have published, and your picture once you claim a username yourself or publish a deck. Anyone can open that page, and
+search engines can list it while it has a deck on it. We keep the username, your account's id and when you claimed it. When you change
+your username or delete your account, the old one stays locked for 90 days so nobody else can pose as you. Until then we keep it with
+your account's id, so only you can take it back, or with no id if you deleted your account. A username we take back for breaking the
+rules stays locked for good. While you type a username, your browser asks us whether it is
+free. Cloudflare counts these checks by the minute for each account, as a limit, and we do not store them.
 
 **The Cramdeck community, if you publish:** when you publish a set, its title, the subject you give it, its cards, your
-display name and your picture are copied into Cramdeck's public library, where anyone can find it, open it, study it
+display name and your picture are copied (people see the name you show) into Cramdeck's public library, where anyone can find it, open it, study it
 and, if signed in, save their own copy. Publishing is up to you, set by set. When someone saves or reports a deck, we
 keep which account did it, so each account counts once; that record is deleted when the deck comes down. A deck that
 three accounts report is hidden until we look at it. When a deck is first reported, and again when it is hidden, we
 get an email with its link and the number of reports, never who reported it. Do not put anything private in a set you publish.
 
-**Crews, if you join one:** a crew is a private study group or class. Its members see each other's display name and
+**Crews, if you join one:** a crew is a private study group or class. Its members see the name each other shows and
 picture, the decks members add to it (a copy of the set's cards as they were when added) and the crew's exam date. A member who connects an AI app lets that app see all of this too.
 People outside the crew see none of it. The crew's maker can make a new invite link, which stops the old link and code.
 Until then, someone who left or was removed can join again with the old one. If you text Dimpy, Dimpy may text you when someone adds a deck to your crew: once a day at most, between
 9 a.m. and 9 p.m. your time, and never if you have turned check-ins off.
 
 **A crew's chapters, if its maker lists them:** the maker can type the names of the exam's chapters. Every member sees the
-list and, for each chapter, that no one is making it yet, the display name of the member who said they will, or the deck that
+list and, for each chapter, that no one is making it yet, the name shown by the member who said they will, or the deck that
 fills it and who added it. We keep the names, their order, your account's id on a chapter while you are making it, the id of the
 deck in it, and a count of how often that chapter changed hands or was filled, which only tells an old page from a new one. We do not keep
 or show when you took a chapter. Your id comes off when you give it back, someone takes it over, you add your set, you leave or are removed, or
@@ -169,7 +178,7 @@ business, in which case this policy continues to apply to it.
 ## 5. Search engines
 
 Search engines such as Google may list Cramdeck's front page, the guide to connecting an AI app, this policy, the terms
-and the community pages. That includes each published deck, with its cards and the display name and picture of the
+and the community pages. That includes each published deck, with its cards and the name shown by and picture of the
 student who published it. Unpublishing a deck takes its page down; a search engine may take a while to drop it. Your
 study page, your sets, share links (with or without an account) and crews ask search engines not to list them.
 
@@ -185,7 +194,8 @@ study page, your sets, share links (with or without an account) and crews ask se
 | The copy of a set you share without an account, and its reports | You press "stop sharing" or delete the set in the browser that made the link, or the link's 30 days end. The link stops working when the 30 days end, and the copy is deleted the next time anyone makes, opens, updates or stops one of these links. Signing in does not end the link |
 | The key to that link, in your browser | You stop sharing, you open the set there after the link ended, you log out, a different account signs in there, or you clear that browser's data. Without the key the link works until its 30 days end |
 | Your profile name and picture | You change them, or your account is deleted |
-| A published deck (with your name and picture) | You unpublish it, delete the set or delete your account |
+| Your username | You change it, or you delete your account. It then stays locked for 90 days, without your account's id if you deleted your account, and is deleted the next time anyone claims a username after that. One we take back for breaking the rules stays locked for good |
+| A published deck (with your username and picture) | You unpublish it, delete the set or delete your account |
 | Which accounts saved or reported a deck | The deck comes down |
 | Your crew membership and the decks you added to a crew | You leave or are removed, the crew ends, you delete the set (its crew copies go), or you delete your account (crews you made end) |
 | A crew's chapter list | The maker takes a chapter out, or the crew ends |
@@ -214,6 +224,8 @@ study page, your sets, share links (with or without an account) and crews ask se
   take decks out, add chapters and take them out, make a new invite link (the old link and code stop working at once), set, change or end the crew's shared
   goal, have it start again every Monday, or end the crew.
 - **Change your name or picture:** "edit profile" on your study page. Your published decks show the change at once.
+- **Claim or change your username:** on your "you" page. One we made up can be changed any time, one you claimed every 30 days.
+  The old one's page ends at once.
 - **Stop a share link:** on your study page, under "shared links". It stops working at once.
 - **Stop a link you made without an account:** in the browser that made it, press share on the set and then "stop sharing", or
   delete the set there. If you have signed in since, open the link itself in that browser and press "stop sharing". The copy is

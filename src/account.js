@@ -6,10 +6,11 @@
 // - "clerk": made with Clerk sign-in (src/cramclerk.js): same standalone account shape as "google".
 // The Worker (src/index.js) says who the object is for (x-uid) and which op to run. Page ops need the account's study
 // key, the 4th part of the study token; ops from Dimpy come only through the CramdeckInternal RPC entrypoint.
+import { dropUsernames } from './usernames.js';
 import { cleanEnv, sameText, pageToken } from './crypto.js';
 import { getState, setState } from './state.js';
 import { getPage, listPages, dropPage, pageLink, putPage, parseCards, listShares, addShare, dropShare, shareLink, shareUrl, storeCards, findPage, ownLink, setLink, cleanCards, copyCard } from './cards.js';
-import { getProfile, setProfile, publish, unpublish, published, dropLibrary } from './library.js';
+import { getProfile, setProfile, setUsername, publish, unpublish, published, dropLibrary } from './library.js';
 import { syncProgress, mergeGuest, remapProgress, studyLine, studyStats, studyNudge, studyStreak, studyDay, getPrefs, setPrefs, okTz } from './studysync.js';
 import { teachBack } from './teach.js';
 import { listApps, dropApp, newCode, newTokens, useApp } from './apps.js';
@@ -82,6 +83,8 @@ export class Account {
     await roundCheck(this.env, ...crews); // out of any live round they are in
     await this.ctx.storage.deleteAll();
     this.ctx.storage.sql.exec(SCHEMA); // an empty table, so this same object still answers (with nothing) after
+    // A username given or claimed while this ran (src/library.js kept).
+    if (env.USER_ID && env.INDEX) try { await dropUsernames(env.INDEX, env.USER_ID); } catch { console.error('username cleanup failed'); }
     return true;
   }
 
@@ -121,18 +124,20 @@ export class Account {
       case 'nudge': return { text: kind === 'dimpy' ? await studyNudge({ ...env, TIMEZONE: body.tz || TZ }) : null };
       // 'dimpy', 'google', 'clerk' or null, for the Worker only (Dimpy can't ask it: DIMPY_OPS in src/index.js).
       case 'kind': return { kind };
+      // The picture on their public page (src/person.js), for the Worker only.
+      case 'pic': { if (!kind) return null; const p = await getProfile(env, false); return { pic: p.pic, given: Boolean(p.user?.given) }; }
       // A Google or Clerk account is deleted only from its own study page, never by Dimpy.
       case 'wipe': return standalone ? null : { deleted: await this.wipe(env) };
       // "continue with google": the Worker checked Google's answer; this is that Google account's own object.
       case 'google':
         if (kind && kind !== 'google') return null;
         if (!kind) { await setState(env, 'kind', 'google'); if (body.name) await setState(env, 'name', String(body.name).slice(0, 40)); }
-        return { u: studyKey(await env.STUDY_LINK()) };
+        return { u: studyKey(await env.STUDY_LINK()), fresh: !kind };
       // Clerk sign-in: the Worker verified Clerk's RS256 JWT; this is that Clerk account's own object.
       case 'clerk':
         if (kind && kind !== 'clerk') return null;
         if (!kind) { await setState(env, 'kind', 'clerk'); if (body.name) await setState(env, 'name', String(body.name).slice(0, 40)); }
-        return { u: studyKey(await env.STUDY_LINK()) };
+        return { u: studyKey(await env.STUDY_LINK()), fresh: !kind };
       default:
     }
     if (!kind) return null;
@@ -188,6 +193,7 @@ export class Account {
     if (body.act === 'publish' && /^[0-9a-f]{24}$/.test(v)) return publish(env, v, body.subject);
     if (body.act === 'unpublish' && /^[0-9a-f]{24}$/.test(v)) { await unpublish(env, v); return { ok: true }; }
     if (body.act === 'disconnect' && /^[0-9a-f]{16}$/.test(v)) await this.oneAtATime(() => dropApp(env, v));
+    if (body.act === 'username') return this.oneAtATime(() => setUsername(env, String(body.name || ''), body.pic || undefined));
     if (body.act === 'profile') return setProfile(env, { name: body.name, pic: body.pic === 'none' ? '' : body.pic || undefined });
     const del = v.match(/^cards:([0-9a-f]{24})$/);
     if (body.act === 'delete' && del) await dropPage(env, 'cards', del[1]);

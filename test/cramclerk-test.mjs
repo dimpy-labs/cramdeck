@@ -139,7 +139,7 @@ test('clerk sign-in: RS256 JWKS verify, account lifecycle, Dimpy isolation, and 
   const token = await signJwt(privateKey, 'k1', { sub: 'user_2abcXYZ', iss: `https://${DOMAIN}`, exp: now + 300, nbf: now - 5, azp: 'https://cramdeck.example' });
   const cb = await jsonPost(w, '/signin/clerk/callback', { token, name: 'Maya\u202E' });
   assert.equal(cb.status, 200);
-  assert.deepEqual(await cb.json(), { ok: true, to: '/study' });
+  assert.deepEqual(await cb.json(), { ok: true, to: '/welcome' });
   assert.equal(jwksFetches, 1);
 
   const jar = cb.headers.getSetCookie().find((c) => c.startsWith('__Host-o=')).split(';')[0];

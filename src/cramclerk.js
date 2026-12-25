@@ -85,13 +85,13 @@ export async function verifyClerkToken(env, token, now = Date.now()) {
   } catch { return null; }
 }
 
-// Exchange a verified Clerk session JWT for a Cramdeck account study token.
+// Exchange a verified Clerk session JWT for a Cramdeck account study token (u). fresh: this made the account.
 export async function clerkCallback(env, token, name, op, now = Date.now()) {
   const claims = await verifyClerkToken(env, token, now);
   if (!claims) return null;
   const id = await userId(env, `clerk:${claims.sub}`);
   const d = await op(env, id, { op: 'clerk', name: cleanName(name) });
-  return d?.u || null;
+  return d?.u ? d : null;
 }
 
 // Is this Clerk session the login of this Cramdeck account? Asked before a deleted account's login is deleted too.

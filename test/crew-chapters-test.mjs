@@ -246,3 +246,12 @@ test('chapters: a page left open cannot put a second set in the crew for a chapt
   assert.equal(n('crew_decks'), 1); assert.match(await row(Sam, 'Cells'), /One/);
   assert.doesNotMatch(await press(Sam, 'fill', 'Cells', { set: one }), /ch=/); // the same press twice says nothing
 });
+
+test('a chapter shows usernames: who is making it, and whose deck it is', async () => {
+  const { who: { Rae, Sam }, sql, press, row } = await crewOf(['Rae', 'Sam']);
+  sql.prepare('INSERT INTO usernames (name, uid, at) VALUES (?, ?, 1)').run('sammy', Sam.uid);
+  await press(Sam, 'claim', 'Cells');
+  assert.match(await row(Rae, 'Cells'), /@sammy is making this one/);
+  await press(Sam, 'fill', 'Cells', { set: await Sam.set('Cell bits') });
+  assert.match(await row(Rae, 'Cells'), /@sammy/); assert.doesNotMatch(await row(Rae, 'Cells'), /\bSam\b/);
+});

@@ -182,30 +182,42 @@ guestUp();addEventListener('online',guestUp);
 </body></html>`;
 }
 
+// The form on /me to change a username they claimed, once the wait is over. One we gave them is changed on /welcome.
+const nameForm = (u, user) => `<form id="uform" method="post" action="/study">${hidden(u, 'username', '', '/me')}<label for="uname">change your username</label>
+<div class="uline"><span class="ufield"><span>@</span><input type="text" id="uname" name="name" maxlength="21" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="uSay"></span><button class="b1 sm">change it</button></div>
+<p id="uSay" role="status"></p>
+<p>links to @${esc(user.name)} will stop working. you can change it again in 30 days.</p></form>`;
+
 // You (/me): the profile shown on published decks, the plan, shared links, appearance, log out and deleting the account.
 export function meHtml(d, u, nonce = '') {
   const shares = d.shares || [];
   const tally = (s) => { const t = [['opened', s.opens], ['saved', s.saves]].filter((x) => x[1] > 0).map(([w, n]) => `${w} ${n} time${n === 1 ? '' : 's'}`).join(', '); return t && `<br>${t}`; };
   const day = (at) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase();
+  const mine = d.profile?.user?.name && { path: `/@${d.profile.user.name}`, url: `${new URL(d.mcp).origin}/@${d.profile.user.name}` };
+  const wait = d.profile?.user?.next ? day(d.profile.user.next) : '';
   return `${head('you · cramdeck')}
 <style>${UI_CSS}
 .box{border:1.5px solid var(--line2);border-radius:1.1rem;background:var(--card);padding:1.1rem 1.2rem;margin:0 0 .8rem}.box h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.25rem;margin:0 0 .35rem}
 .box p{margin:.2rem 0;color:var(--ink2);line-height:1.45}.box code{overflow-wrap:anywhere;font-size:.9375rem}${STEPS_CSS}.box .share{margin-top:.6rem}.box .fine{margin:.5rem 0 0;font-size:.875rem}
 .prow{display:flex;align-items:center;gap:1rem}.prow .pfp{width:3.4rem;height:3.4rem;font-size:1.3rem}.prow b{font-size:1.125rem}.prow .gap{flex:1}
-#profile{margin-top:1rem;display:grid;gap:.7rem}.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(3rem,1fr));gap:.4rem}.pick{border:2px solid transparent;border-radius:50%;padding:2px;background:none;cursor:pointer}.pick img{display:block;width:100%;border-radius:50%}.pick[aria-pressed=true]{border-color:var(--ink)}#profile label{font-size:.875rem;font-weight:650}
+#profile{margin-top:1rem;display:grid;gap:.7rem}.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(3rem,1fr));gap:.4rem}.pick{border:2px solid transparent;border-radius:50%;padding:2px;background:none;cursor:pointer}.pick img{display:block;width:100%;border-radius:50%}.pick[aria-pressed=true]{border-color:var(--ink)}#profile label,#uform label{font-size:.875rem;font-weight:650}#uform,.box .uoff{margin-top:1.1rem;padding-top:1.1rem;border-top:1px solid var(--line)}
+.uline{display:flex;align-items:center;gap:.6rem;margin:.4rem 0 0}.ufield{position:relative;flex:1;min-width:0;max-width:20rem}.ufield span{position:absolute;left:.95rem;top:50%;transform:translateY(-50%);color:var(--muted)}.ufield input[type=text]{padding-left:2rem}#uform p{margin:.5rem 0 0;font-size:.875rem}#uSay{font-weight:600;color:var(--good)}#uSay:empty{display:none}#uSay.no{color:var(--bad)}.file:focus-within{outline:2px solid var(--ink);outline-offset:3px;border-radius:.2rem}
+.box .uoff{font-size:.875rem}.box .uoff{margin-bottom:0}.prow a{text-underline-offset:.3em}
+.prow a{color:var(--ink2);font-size:.875rem;overflow-wrap:anywhere}
 .file{font-size:.875rem;font-weight:650;color:var(--ink);cursor:pointer;text-decoration:underline}.file input{position:absolute;opacity:0;width:1px;height:1px}
 .share{display:flex;align-items:center;gap:.8rem;border-top:1px solid var(--line);padding:.7rem 0}.share:first-of-type{border-top:0}.share>div{flex:1;min-width:0}.share b{display:block;overflow-wrap:anywhere}.share small{color:var(--muted);font-size:.8125rem}.share form{margin:0}.b2[hidden]{display:none}@media (max-width:559px){.sl{flex-wrap:wrap}.sl>div{flex-basis:100%}}
 .rowb{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.6rem}.rowb form{margin:0}.gone{font-size:.875rem;color:var(--ink2);line-height:1.45}.gone label{display:block;margin:.2rem 0 .6rem}
 </style></head><body class="frame w-study has-tabs">
 ${band({ signed: true, active: 'you', me: meOf(d), h1: 'you' })}
 <main id="main" class="sheet"><div class="in">
-${d.profile ? `<section class="box"><h2>profile</h2><div class="prow">${pfp(d.profile.name, d.profile.pic)}<div><b>${esc(d.profile.name)}</b></div></div>
-<button class="b2 sm" type="button" id="meBtn" style="margin-top:.8rem">edit profile</button>
+${d.profile ? `<section class="box"><h2>profile</h2><div class="prow">${pfp(d.profile.name, d.profile.pic)}<div><b>${esc(d.profile.name)}</b>${mine ? `<br><a href="${esc(mine.path)}">${esc(mine.url.replace(/^https?:\/\//, ''))}</a>` : ''}</div></div>
+<div class="rowb" id="meRow">${mine && d.profile.user.given && !wait ? '<a class="b1 sm" href="/welcome">claim your username</a>' : mine ? `<button class="b1 sm" type="button" id="uShare" data-url="${esc(mine.url)}">share my page</button>` : ''}<button class="b2 sm" type="button" id="meBtn">edit profile</button></div>
 <form id="profile" method="post" action="/study" hidden>${hidden(u, 'profile', '', '/me')}
 <div class="prow"><span id="picShow">${pfp(d.profile.name, d.profile.pic)}</span><div><label class="file">choose a picture<input type="file" id="picFile" accept="image/*"></label>${d.profile.pic ? '<br><label class="fine"><input type="checkbox" id="picNone"> remove my picture</label>' : ''}</div></div>
 <div class="picks" role="group" aria-label="or pick a picture">${AVATARS.map((_, n) => `<button type="button" class="pick" aria-pressed="false" aria-label="picture ${n + 1}"><img src="/img/pfp/${n + 1}.jpg" alt="" loading="lazy"></button>`).join('')}</div>
-<input type="hidden" name="pic" id="pic" value=""><label for="pname">your name</label><input type="text" id="pname" name="name" value="${esc(d.profile.name)}" maxlength="30" required>
-<div class="rowb"><button class="b1 sm">save profile</button><button class="link" type="button" id="meCancel">cancel</button></div></form></section>` : ''}
+<input type="hidden" name="pic" id="pic" value="">${mine ? '' : `<label for="pname">your name</label><input type="text" id="pname" name="name" value="${esc(d.profile.own)}" maxlength="30" required>`}
+<div class="rowb"><button class="b1 sm">save profile</button><button class="link" type="button" id="meCancel">cancel</button></div></form>
+${mine && d.profile.user.given && wait ? `<p class="uoff">you can claim a username from ${wait}.</p>` : ''}${mine && !d.profile.user.given ? `<div id="uedit" hidden>${wait ? `<p class="uoff">you can change your username from ${wait}.</p>` : nameForm(u, d.profile.user)}</div>` : ''}</section>` : ''}
 ${d.google ? '' : `<section class="box"><h2>your plan</h2><p>${planLine(d)}</p></section>`}
 <section class="box"><h2>shared links</h2>${shares.length ? shares.map((s) => `<div class="share sl"><div><b>${esc(s.title)}</b><small>${s.until ? `works until ${new Date(s.until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase()}` : 'no end date'}${tally(s)}</small></div>
 <button class="b1 sm" type="button" data-copy="${esc(s.url)}">copy link</button><button class="b2 sm" type="button" data-send="${esc(s.url)}" data-title="${esc(s.title)}" data-n="${s.n}" hidden>send</button><form method="post" action="/study">${hidden(u, 'unshare', s.sh, '/me')}<button class="link">stop sharing</button></form></div>`).join('\n') : '<p class="fine">none yet. to share a set, open the menu on it on your sets page.</p>'}</section>
@@ -232,7 +244,17 @@ const $=(x)=>document.getElementById(x);
 if(navigator.share)document.querySelectorAll('[data-send]').forEach((b)=>{b.hidden=false;b.onclick=()=>shareLink(b.dataset.send,shareText(b.dataset.title,Number(b.dataset.n)))});
 document.querySelectorAll('[data-copy]').forEach((b)=>{b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);toast('link copied')}catch(e){prompt('copy this link',b.dataset.copy)}}});
 if(PREFS.streakOff){$('streakOn').hidden=false;$('streakShow').onclick=()=>{pref({streakOff:false});$('streakOn').hidden=true;toast('streak shown on your sets')}}
-const prof=$('profile');if(prof){$('meBtn').onclick=()=>{prof.hidden=false;$('meBtn').hidden=true;$('pname').focus()};$('meCancel').onclick=()=>{prof.hidden=true;$('meBtn').hidden=false};
+const prof=$('profile');if(prof){const edit=(on)=>{prof.hidden=!on;$('meRow').hidden=on;if($('uedit'))$('uedit').hidden=!on};$('meBtn').onclick=()=>{edit(true);($('pname')||$('picFile')).focus()};$('meCancel').onclick=()=>{edit(false);$('meBtn').focus()};
+if($('uShare'))$('uShare').onclick=()=>shareLink($('uShare').dataset.url,'my flashcard decks on cramdeck');
+// A username is checked as it is typed, a moment after the last key. Only the answer to what is in the field now shows.
+const uf=$('uform');if(uf){const un=$('uname'),say=$('uSay'),on=(d)=>new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric'}).toLowerCase();
+const WHY={shape:()=>'use 3 to 20 letters, numbers or _, with at least one letter.',name:()=>'that username is not allowed. try another.',taken:(n)=>'@'+n+' is taken. try another.',soon:(n,j)=>'you can claim one again from '+on(j.next)+'.',slow:()=>'too many tries. wait a minute.'};
+const show=(n,j)=>{const w=j&&WHY[j.why];say.className=j&&j.why?'no':'';say.textContent=w?w(n,j):j&&j.has?'@'+n+' is already yours.':j&&j.name?'@'+n+' is free.':"couldn't check that. try again."};
+let wait;un.oninput=()=>{const v=un.value.toLowerCase().replace(/[@\\s]/g,'');if(v!==un.value)un.value=v;clearTimeout(wait);say.className='';say.textContent='';if(v.length<3)return;
+wait=setTimeout(async()=>{let j=null;try{j=await(await fetch('/me/username?n='+encodeURIComponent(v))).json()}catch(e){}if(un.value===v&&!uf.busy)show(v,j)},350)};
+uf.onsubmit=async(e)=>{e.preventDefault();if(uf.busy)return;clearTimeout(wait);uf.busy=true;const n=un.value;let j=null;
+try{const r=await fetch('/study',{method:'POST',headers:{accept:'application/json'},body:new URLSearchParams(new FormData(uf))});j=await r.json()}catch(x){}
+uf.busy=false;if(j&&j.ok)return location.replace('/me?why=claimed');show(n,j&&j.why?j:null);un.focus()}}
 const picks=[...document.querySelectorAll('.pick')],pressed=(b)=>picks.forEach((x)=>x.setAttribute('aria-pressed',String(x===b)));
 if($('picNone'))$('picNone').onchange=(e)=>{$('pic').value=e.target.checked?'none':'';pressed(null)};
 // A chosen file or one of ours: cut square, 128 px, small enough to store.

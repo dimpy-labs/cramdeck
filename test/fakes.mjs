@@ -51,7 +51,8 @@ if (!globalThis.Response.is101) {
   };
 }
 
-// The shared D1 index (index.sql), on node:sqlite.
+// The shared D1 index (index.sql), on node:sqlite. It refuses the usernames we make up (src/usernames.js giveUsername), so
+// tests see the display names they set; `given = true` on it lets them in, as the live one does.
 export function fakeIndex() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../index.sql', import.meta.url), 'utf8'));
@@ -59,10 +60,12 @@ export function fakeIndex() {
     bind: (...a) => stmt(q, a),
     first: async () => db.prepare(q).get(...args) ?? null,
     all: async () => ({ results: db.prepare(q).all(...args) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(q).run(...args).changes) } }),
+    now: () => ({ meta: { changes: !index.given && q.startsWith('INSERT OR IGNORE INTO usernames') ? 0 : Number(db.prepare(q).run(...args).changes) } }),
+    run() { return Promise.resolve().then(() => this.now()); },
   });
-  // D1's batch: the statements in order (one transaction there; here, one after another).
-  return { prepare: (q) => stmt(q), batch: async (list) => { const out = []; for (const x of list) out.push(await x.run()); return out; }, db };
+  // D1's batch: the statements in order, all of them or none.
+  const index = { given: false, prepare: (q) => stmt(q), batch: async (list) => { db.exec('BEGIN'); try { const out = list.map((x) => x.now()); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; } }, db };
+  return index;
 }
 
 // The whole Cramdeck Worker with its accounts, its D1 index and a fake Dimpy on the other end of the service binding.

@@ -2,7 +2,7 @@
 // page's sections are tabs made of hidden radio inputs and labels. The one script sends or copies the invite link. No
 // account id ever reaches a page: the owner removes a member by the moment they joined.
 import { page, pfp, MASCOT } from './community.js';
-import { esc } from './frame.js';
+import { esc, nameLink } from './frame.js';
 import { MAX_MEMBERS } from './crews.js';
 
 const WHY = { name: 'pick a different name.', crews: 'you are in 20 crews already. leave one first.', code: "that code didn't match a crew.", full: 'that crew is full (50 members).',
@@ -102,7 +102,7 @@ ${owner ? form(path, 'exam', `<div class="line"><input type="date" name="exam" v
 ${decks.length ? `<div class="rows">${decks.map((d) => `<div class="r dk"><div><b>${esc(d.title)}</b><small>${d.n} card${d.n === 1 ? '' : 's'} · added by ${esc(d.by)}</small>${slots.under?.[d.id] || ''}</div><a class="go" href="${path}/study.${esc(d.id)}">study</a>${form(path, 'save', `<input type="hidden" name="deck" value="${esc(d.id)}"><button class="ghost">save a copy</button>`)}${d.owner === me || owner ? sure('x', 'take out', `take out ${esc(d.title)}?`, 'it goes for the whole crew. copies people saved stay.', form(path, 'remove_deck', `<input type="hidden" name="deck" value="${esc(d.id)}"><button class="danger-fill">yes, take out</button>`)) : ''}</div>`).join('')}</div>` : `<p class="empty">no decks yet.${mySets.length ? ' add one of your sets below.' : ''}</p>`}
 ${mySets.length ? `<div class="box"><b>add one of your sets</b><p>the crew gets a copy of it as it is now. add it again later to update it.</p>${form(path, 'add_deck', `<div class="line"><select name="set" aria-label="your set">${mySets.map((s) => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('')}</select><button class="go">add</button></div>`)}</div>` : '<a class="go" href="/study/new">make a set to add</a>'}</section>
 <section class="pane p-members"><h2>members</h2>
-<div class="rows">${members.map((m) => `<div class="r mb">${pfp(m.name, m.pic)}<div><b>${esc(m.name)}</b>${m.uid === crew.owner ? '<small>made this crew</small>' : ''}</div>${owner && m.uid !== me ? `${sure('x', 'remove', `remove ${esc(m.name)}?`, 'the decks they added go too. they can come back with the old link until you make a new one.', form(path, 'remove', `<input type="hidden" name="at" value="${m.at}"><button class="danger-fill">yes, remove</button>`))}` : ''}</div>`).join('')}</div>
+<div class="rows">${members.map((m) => `<div class="r mb">${pfp(m.name, m.pic)}<div><b>${nameLink(m.name)}</b>${m.uid === crew.owner ? '<small>made this crew</small>' : ''}</div>${owner && m.uid !== me ? `${sure('x', 'remove', `remove ${esc(m.name)}?`, 'the decks they added go too. they can come back with the old link until you make a new one.', form(path, 'remove', `<input type="hidden" name="at" value="${m.at}"><button class="danger-fill">yes, remove</button>`))}` : ''}</div>`).join('')}</div>
 <div class="ender">${owner ? sure('ghost danger', 'end this crew', 'end this crew for everyone?', "its members, decks, chapters, exam date and goal go. copies people saved to their own sets stay. this can't be undone.", form(path, 'end', '<input type="hidden" name="sure" value="yes"><button class="danger-fill">yes, end it</button>')) : sure('ghost', 'leave this crew', 'leave this crew?', 'the decks you added go with you.', form(path, 'leave', '<button class="danger-fill">yes, leave</button>'))}</div></section>
 <script nonce="${nonce}">${INVITE_JS}</script>` });
 }
