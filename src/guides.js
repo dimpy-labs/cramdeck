@@ -4,9 +4,13 @@
 import { page } from './community.js';
 import { esc } from './frame.js';
 import { connectSteps, STEPS_CSS } from './connect.js';
-import { TOOL_CSS, CALC, SLIDES, ASK, PER_DAY_TABLE } from './guidetools.js';
+import { TOOL_CSS, CALC, SLIDES, ASK, LEARN, PDF_ANKI, PRINT, PER_DAY_TABLE } from './guidetools.js';
 
 const QUIZLET = ['quizlet: exporting your sets', 'https://help.quizlet.com/hc/en-us/articles/360034345672-Exporting-your-sets'];
+const QUIZLET_LEARN = ['quizlet: studying with learn', 'https://help.quizlet.com/hc/en-us/articles/360030986971-Studying-with-Learn'];
+const QUIZLET_CLASS = ['quizlet: free student access', 'https://help.quizlet.com/hc/en-us/articles/34270983035149-Free-student-access-to-Learn-and-Test-modes'];
+const QUIZLET_PRINT = ['quizlet: printing sets', 'https://help.quizlet.com/hc/en-us/articles/360030635472-Printing-sets'];
+const ANKI_EXPORT = ['anki manual: exporting', 'https://docs.ankiweb.net/exporting.html'];
 const KNOWT = ['knowt: exporting your flashcards', 'https://help.knowt.com/en/articles/10714472-how-can-i-export-my-flashcards'];
 const KNOWT_PLAN = 'https://intercom.help/knowt/en/articles/10298079-how-to-import-flashcards-from-quizlet-to-knowt';
 const ANKI = ['anki manual: text files', 'https://docs.ankiweb.net/importing/text-files.html'];
@@ -23,7 +27,8 @@ const ankiWindow = (sep) => `<li>open anki on the computer. press <b>file</b>, t
 <li>under <b>import options</b>, set <b>note type</b> to <b>basic</b> and pick your <b>deck</b>. want to be asked both ways? pick <b>basic (and reversed card)</b>.</li>
 <li>under <b>field mapping</b>, check that front takes the first column and back takes the second.</li>
 <li>press <b>import</b>.</li>`;
-const ANKI_WRONG = `<li><b>a card did not show up as new.</b> its front matches a card you already have. with <b>existing notes</b> on <b>update</b>, anki changes the old card. pick <b>duplicate</b> to keep both.</li>
+const ANKI_SAME = `<li><b>a card did not show up as new.</b> its front matches a card you already have. with <b>existing notes</b> on <b>update</b>, anki changes the old card. pick <b>duplicate</b> to keep both.</li>`;
+const ANKI_WRONG = `${ANKI_SAME}
 <li><b>accents or symbols look broken.</b> the file was not saved as utf-8. save it again with that encoding.</li>
 <li><b>you are on a phone.</b> ankidroid cannot open text files. import on a computer, then sync the computer and the phone with a free ankiweb account.</li>`;
 
@@ -61,6 +66,44 @@ sodium potassium pump - moves 3 sodium out and 2 potassium in for each atp</pre>
 <h2>check them before you study</h2><ul><li><b>read every card once against your notes.</b> an ai can get a fact wrong and sound sure about it.</li><li><b>look for two answers on one card.</b> ask it to split those.</li><li><b>got bullets, bold or a table?</b> reply "send that again as plain lines, term - definition".</li><li><b>got too few?</b> send one chapter at a time instead of the whole class.</li></ul>
 <h2>or skip the copy and paste</h2><p>add cramdeck to your claude or chatgpt once. after that you can say "make a cramdeck set from these notes" and the set shows up in your cramdeck account, under your sets. this way needs a free account.</p>${connectSteps(url)}`,
     oursH: 'where the cards end up', ours: `<p>in a set on cramdeck, our free flashcard site. cards you paste in stay in that browser until you sign up, and you can study them right away. a set holds up to 300 cards. to move them to anki later, press <b>download for anki</b> on the set.</p>`,
+    next: 'free-quizlet-learn-alternative' },
+  { slug: 'free-quizlet-learn-alternative', title: 'a free alternative to quizlet learn', checked: 'December 2026', tool: LEARN,
+    sources: [QUIZLET_LEARN, QUIZLET_CLASS], how: 'cramdeck is not connected to quizlet or anki.',
+    desc: 'Paste your cards and start a learn mode with no limit on rounds: pick the answer, then type it. Free, no sign-up. Plus what Quizlet gives you free.',
+    sub: 'paste your cards and start. no limit on rounds, no sign-up.',
+    body: `<h2>what quizlet gives you free</h2><p>quizlet's help page says free accounts get learn for a limited number of rounds on each set. it does not say how many. after that it wants a paid plan.</p>
+<p><b>check this before you pay.</b> quizlet also says students get unlimited learn and test on sets a teacher added to a class, when they are signed in and open the set from the class page. the teacher's account has to include it. if your class uses quizlet, ask.</p>
+<h2>how learn works here</h2><ul><li>cards come in rounds of 7.</li><li>first you pick the answer out of four. the next round, you type it. a typo or two is fine.</li><li>if the answer is a whole sentence, you say it, look, and mark if you knew it.</li><li>a card you miss comes back in the next round.</li><li>it ends when you have got every card right both ways.</li></ul>
+<p>the same cards also work as flashcards, a practice test and three games.</p>
+<h2>bring your quizlet set</h2><p>open a set you made on quizlet's website, press <b>more</b>, <b>export</b>, then <b>copy text</b>, and paste it in the box above. <a href="/guides/export-quizlet-set">the full steps are here</a>, with what to do if export is missing. someone else's set can't be exported.</p>
+<h2>what quizlet has that we don't</h2><ul><li><b>pictures and audio.</b> our cards are text only.</li><li><b>millions of ready made sets.</b> our <a href="/community">community decks</a> are a short list.</li><li><b>an app in the app store.</b> cramdeck runs in your browser.</li></ul>
+<h2>if you need it for years, not weeks</h2><p>look at ${out('https://apps.ankiweb.net/', 'anki')}. it is free on computers and android, and made for remembering things long after the exam. it takes longer to set up.</p>`,
+    oursH: 'where your cards are kept', ours: `<p>cramdeck is our free flashcard site. without an account the set stays in that browser. sign up and it moves to your account with your progress. a set holds up to 300 cards. to name it or fix a card first, <a href="/new?paste=1">make it on the new set page</a>.</p>`,
+    next: 'print-flashcards-front-and-back' },
+  { slug: 'print-flashcards-front-and-back', title: 'print flashcards front and back', checked: 'December 2026', tool: PRINT,
+    sources: [QUIZLET_PRINT, ANKI_EXPORT], how: 'we checked the pages as pdfs on letter and a4, not on every printer. cramdeck is not connected to quizlet or anki.',
+    desc: 'Paste your cards and print them with the answer on the back, lined up to cut. Works for one-sided printers too. Free, no sign-up, nothing uploaded.',
+    sub: 'paste your cards, check the preview, and print. works with a one-sided printer too.',
+    body: `<h2>get the backs to line up</h2><p>print the first sheet alone, pages 1 to 2, and hold it up to a light. if each answer sits behind its card, print the rest. then cut along the dashed lines. they are only on the front. it fits letter and a4 paper.</p>
+<h2>if it comes out wrong</h2><ul><li><b>the answers are on the wrong cards.</b> the printer flipped on the short edge. change it to the long edge.</li><li><b>there is no two-sided option.</b> pick <b>prints one side</b> above. each card prints with its answer beside it, and you fold it in half.</li><li><b>the backs sit a little off.</b> home printers shift the paper slightly. cut along the front lines and it won't matter.</li><li><b>the words are tiny.</b> the type shrinks to fit a long answer. split the card in two, or use the 3 x 5 size if your printer does both sides.</li></ul>
+<h2>print a quizlet set</h2><p>quizlet can print a set you have open: press <b>more</b>, then <b>print</b>. its help page says that only works on a computer. to use the layout above instead, <a href="/guides/export-quizlet-set">copy the set out as text</a> and paste it in the box. that works for sets you made.</p>
+<h2>print an anki deck</h2><p>on a computer, press <b>file</b>, then <b>export</b>, and pick <b>notes in plain text</b>. if there is a box for tags, untick it. open the file, copy it all, and paste it in the box. pictures don't come along.</p>
+<h2>print from word, excel or google sheets</h2><p>put terms in one column and definitions in the next, copy both columns, and paste them in the box.</p>
+<h2>which paper</h2><p>plain paper shows the answer through the back in bright light. thicker paper, sold as card stock, hides it. check the heaviest paper your printer takes first.</p>`,
+    oursH: 'study the same cards on your phone', ours: `<p>cramdeck is our free flashcard site. press <b>study them on screen</b> above and the same cards become a set, with no sign-up to start. or <a href="/new?from=file">start from a file</a>. a set holds up to 300 cards.</p>`,
+    next: 'pdf-to-anki' },
+  { slug: 'pdf-to-anki', title: 'turn a pdf into anki cards, free and without ai', checked: 'December 2026', tool: PDF_ANKI,
+    sources: [ANKI, ANKIDROID], how: 'cramdeck is not connected to anki.',
+    desc: 'Drop a glossary, table or slides PDF and get a file Anki can import. Your browser reads it, so nothing is uploaded. No AI, no sign-up.',
+    sub: 'works on term lists, two column tables and slides, not textbook chapters. the file never leaves your device.',
+    body: `<h2>which pdfs work</h2><p>it works by rules, so the pdf has to be set out like cards already. these are:</p><ul><li><b>a glossary or a term list</b>, like "osmosis - water moving across a membrane".</li><li><b>a table with two columns.</b></li><li><b>slides saved as a pdf.</b> the title goes on the front and the bullets on the back.</li></ul>
+<p>a textbook chapter or an article is running text, and rules can't tell what matters in it. for those, <a href="/guides/flashcards-with-claude-or-chatgpt">use our prompt with claude or chatgpt</a>, or write the cards yourself.</p>
+<h2>put the file into anki</h2><ol><li>press <b>download for anki</b>. you get a .txt file.</li><li>open anki on a computer. press <b>file</b>, then <b>import</b>, and pick that file.</li><li>pick your <b>deck</b>, and <b>basic</b> as the note type. check that front takes the first column and back takes the second.</li><li>press <b>import</b>.</li></ol>
+<p>on a phone? ankidroid can't open text files. import on a computer, then sync.</p>
+<h2>check the cards</h2><p>look down the list before you download. if a few are wrong, press <b>fix them first</b>. you can edit the cards there, save the set, and press <b>download for anki</b> on it. lines that did not fit a card are kept there too.</p>
+<h2>what does not come along</h2><p>pictures and diagrams. it reads words only. if the pdf is a scan, it tries to read the first 30 scanned pages, so check the spelling. math symbols often come out wrong from a pdf.</p>
+<h2>if the import looks wrong</h2><ul><li><b>front and back are in one column.</b> set <b>field separator</b> to <b>tab</b> in the import window.</li>${ANKI_SAME}</ul>`,
+    oursH: 'or skip the import', ours: `<p>cramdeck is our free flashcard site. press <b>fix them first</b> above, save the set, and study right away, no sign-up to start. or <a href="/new?upload=1">add the pdf to a new set</a> yourself. a set holds up to 300 cards.</p>`,
     next: 'flashcards-per-day' },
   { slug: 'export-quizlet-set', title: 'how to export a quizlet set', checked: 'December 2026', sources: [QUIZLET],
     desc: 'Export a Quizlet set you made as plain text: the steps, which separators to pick, what gets left out, and what to do if Export is missing.',
@@ -118,7 +161,7 @@ const CSS = `.doc{line-height:1.55;color:var(--ink2)}.doc h2{font-family:Fraunce
 const frame = (o) => page({ w: 'w-read', tabbed: false, css: CSS, ...o });
 
 export function guidesHtml({ origin, signed = false, me = null }) {
-  return frame({ title: 'flashcard guides · cramdeck', signed, me, index: `${origin}/guides`, desc: 'Short guides to making flashcards from slides or with AI, planning them around an exam, and moving them between Quizlet, Knowt and Anki.', h1: 'guides', sub: 'making flashcards, planning them, and moving them between apps.',
+  return frame({ title: 'flashcard guides · cramdeck', signed, me, index: `${origin}/guides`, desc: 'Short guides to making flashcards from slides, a PDF or with AI, learning and printing them, and moving them between Quizlet, Knowt and Anki.', h1: 'guides', sub: 'making flashcards, learning them, printing them, and moving them between apps.',
     body: `<div class="gl">${GUIDES.map((g) => `<a class="deck" href="/guides/${g.slug}"><b>${esc(g.title)}</b><span>${esc(g.sub)}</span></a>`).join('\n')}</div>` });
 }
 
@@ -132,5 +175,5 @@ export function guideHtml(slug, { origin, signed = false, me = null, nonce = '' 
     body: `${t ? t.html : ''}<div class="doc">${body}
 <h2>${g.oursH || 'or study it on cramdeck'}</h2>${g.ours}
 <h2>next guide</h2><p><a href="/guides/${next.slug}">${esc(next.title)}</a></p>
-<p class="src">checked ${g.checked}${g.how ? `. ${g.how}` : ' from the help pages, not from inside an account, so a button may have moved.'} ${g.sources.length === 1 ? 'source' : 'sources'}: ${g.sources.map(([label, href]) => out(href, esc(label))).join(', ')}.${g.how ? '' : ' cramdeck is not connected to any of them.'}</p></div>${t ? `<script nonce="${nonce}">${t.js}</script>` : ''}` });
+<p class="src">checked ${g.checked}${g.how ? `. ${g.how}` : ' from the help pages, not from inside an account, so a button may have moved.'} ${g.sources.length === 1 ? 'source' : 'sources'}: ${g.sources.map(([label, href]) => out(href, esc(label))).join(', ')}.${g.how ? '' : ' cramdeck is not connected to any of them.'}</p></div>${t ? `<script nonce="${nonce}">${typeof t.js === 'function' ? t.js(signed) : t.js}</script>` : ''}` });
 }

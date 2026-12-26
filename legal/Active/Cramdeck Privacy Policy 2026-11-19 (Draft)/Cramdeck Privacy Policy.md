@@ -60,8 +60,8 @@ browser shrinks the picture to 128 by 128 pixels before it is sent. Your picture
 **A username:** every account has one. You claim it when you sign up, or we make one up from random words and a number, never from
 your name. It is the name people see on decks you publish and in your crews, and it has a public page at cramdeck.fyi/@username with
 the decks you have published, and your picture once you claim a username yourself or publish a deck. Anyone can open that page, and
-search engines can list it while it has a deck on it. We keep the username, your account's id and when you claimed it. When you change
-your username or delete your account, the old one stays locked for 90 days so nobody else can pose as you. Until then we keep it with
+search engines can list it while it has a deck on it. We keep the username, your account's id, when you claimed it and
+whether we have asked you to pick one. When you change your username or delete your account, the old one stays locked for 90 days so nobody else can pose as you. Until then we keep it with
 your account's id, so only you can take it back, or with no id if you deleted your account. A username we take back for breaking the
 rules stays locked for good. While you type a username, your browser asks us whether it is
 free. Cloudflare counts these checks by the minute for each account, as a limit, and we do not store them.

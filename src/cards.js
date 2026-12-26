@@ -811,12 +811,12 @@ $('modes').onclick=(e)=>{const m=e.target.dataset&&e.target.dataset.m;if(!m)retu
 $('planBtn').onclick=()=>{const o=$('planPanel').hidden;$('planPanel').hidden=!o;$('planBtn').setAttribute('aria-expanded',String(o))};
 $('finalChip').onclick=()=>{const p=P();p.final=p.final===false;setP(p);pace();build()};
 $('catchYes').onclick=()=>{setP({...P(),goal:perNow});pace()};$('catchNo').onclick=()=>{setP({...P(),snooze:localDay()});pace()};
-$('examIn').onchange=()=>{const v=$('examIn').value;const p0=P();delete p0.goal;setP(p0);if(v)localStorage.setItem(K+'-exam',v);else localStorage.removeItem(K+'-exam');examSend=v||'';pace();push()};
+$('examIn').onchange=()=>{const v=$('examIn').value;const p0=P();delete p0.goal;setP(p0);if(v)localStorage.setItem(K+'-exam',v);else localStorage.removeItem(K+'-exam');examSend=v||'';pace();if(!$('ov').hidden)overview();push()};
 // One card a line, front, tab, back: Quizlet and Knowt take it pasted, Anki imports it as a file (File, Import).
-// Anki's MathJax wants backslash-bracket and backslash-paren around math, not dollar signs (BS is a backslash).
-const flat=(s)=>s.split(TAB).join(' ').split(NL).join(' '),lines=(f=flat)=>D.cards.map((c)=>f(c.front)+TAB+f(c.back)).join(NL);
-const BS=String.fromCharCode(92),ankiMath=(s)=>flat(s).replace(/[$][$]([^$]+)[$][$]/g,(_,m)=>BS+'['+m+BS+']').replace(/[$]([^$]+?)[$]/g,(_,m)=>BS+'('+m+BS+')');
-$('anki').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['#separator:tab'+NL+'#html:false'+NL+lines(ankiMath)+NL],{type:'text/plain'}));a.download=(D.title.replace(/[^a-z0-9 ]+/gi,'').replace(/ +/g,' ').trim()||'cramdeck')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};
+// Anki's MathJax wants backslash-bracket and backslash-paren around math, not dollar signs (ANKI_JS below).
+const flat=(s)=>s.split(TAB).join(' ').split(NL).join(' '),lines=()=>D.cards.map((c)=>flat(c.front)+TAB+flat(c.back)).join(NL);
+${ANKI_JS}
+$('anki').onclick=()=>ankiFile(D.title,D.cards);
 $('exp').onclick=()=>{$('out').hidden=false;const t=lines();$('ta').value=t;$('ta').select();navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>{toast('copied. paste it into quizlet or knowt')},()=>{})};
 ${GAMES_JS}
 // The overview and the focus screen. ?m= in the address says which: flashcards, learn, match, fall, board, test, or last (the mode
@@ -940,5 +940,10 @@ export function parseCards(text, limit = 300) {
     return pair ? { front: plain(pair[0]).slice(0, 300), back: plain(pair[1]).slice(0, 600), ...(chapter ? { chapter } : {}) } : null;
   }).filter((c) => c && c.front && c.back).slice(0, limit);
 }
+// Cards as the text file Anki imports, math in Anki's own marks. Used by a set's "download for anki" and the PDF guide.
+export const ANKI_JS = `function ankiFile(title,cards){const T=String.fromCharCode(9),L=String.fromCharCode(10),B=String.fromCharCode(92);
+const side=(s)=>s.split(T).join(' ').split(L).join(' ').replace(/[$][$]([^$]+)[$][$]/g,(_,m)=>B+'['+m+B+']').replace(/[$]([^$]+?)[$]/g,(_,m)=>B+'('+m+B+')'),a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob(['#separator:tab'+L+'#html:false'+L+cards.map((c)=>side(c.front)+T+side(c.back)).join(L)+L],{type:'text/plain'}));
+a.download=(title.replace(/[^a-z0-9 ]+/gi,'').replace(/ +/g,' ').trim()||'cramdeck')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)}`;
 // The parser above as browser code, for the set editor.
 export const PARSE_JS = `const plain=${plain};${csvPair}${parseCards}`;

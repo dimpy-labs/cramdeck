@@ -97,11 +97,14 @@ export const QUIZLET_STEPS = '<li>on a computer, open quizlet.com, then <b>your 
 
 // The front door of the Cramdeck address (spec 7.1): what it is, and "log in with dimpy", which is a text to Dimpy. Dimpy texts
 // back their own study link, so there are no passwords and no separate sign-in database. decks: up to 3 real published
-// community decks for the strip (none: the strip is left out).
-export function landingHtml(env, decks = []) {
+// community decks for the strip (none: the strip is left out). guides: every help page (src/guides.js), linked from here so
+// that people and search engines find them (Ethan, 2026-12-25: "yup do both, show me the front page first").
+export function landingHtml(env, decks = [], guides = []) {
   const base = env.PUBLIC_URL ? esc(env.PUBLIC_URL.replace(/\/$/, '')) : '';
   const strip = decks.length ? `<section class="lsec" aria-labelledby="h-comm"><div class="sech"><h2 id="h-comm">decks to study now</h2><a class="more" href="/community">see them all</a></div>
 <div class="cds">${decks.slice(0, 3).map((d) => `<a class="cd" href="/community/${esc(d.id)}"><b>${esc(d.title)}</b>${d.subject ? `<span class="subj">${esc(d.subject)}</span>` : ''}<span class="meta">${Number(d.n) || 0} cards${d.saves ? ` · saved ${Number(d.saves)}×` : ''}</span></a>`).join('')}</div></section>` : '';
+  const help = guides.length ? `<section class="lsec" aria-labelledby="h-guides"><h2 id="h-guides">guides</h2>
+<ul class="gds">${guides.map((g) => `<li><a href="/guides/${esc(g.slug)}">${esc(g.title)}</a></li>`).join('')}</ul></section>` : '';
   // "try a deck first" opens on a card: env.TRY_DECK (src/index.js passes it only while that deck is up), else the top deck.
   const tryId = env.TRY_DECK || decks[0]?.id, tryHref = tryId ? `/community/study.${esc(tryId)}?m=flashcards` : '/community';
   return `<!doctype html>
@@ -141,6 +144,7 @@ ${FLIP_CSS}
 .oss .chips{margin:.85rem 0}.oss .chips span:first-child{border-color:var(--line2);background:none}
 .qz{display:grid;gap:1rem}.qz ol{margin:0 0 1.1rem;padding-left:1.3rem;display:grid;gap:.5rem;line-height:1.5}.qz .grp p{margin-top:.9rem;font-size:.875rem}@media (min-width:860px){.qz{grid-template-columns:1fr 1fr;gap:2.5rem;align-items:start}.qz .btn{display:inline-flex}}
 .cds{display:grid;gap:.75rem}
+.gds{list-style:none;margin:-.4rem 0 0;padding:0}.gds li{border-bottom:1.5px solid var(--line)}.gds li:last-child{border:0}.gds a{display:flex;align-items:center;min-height:3.25rem;padding:.5rem 0;box-sizing:border-box;color:var(--ink);font-weight:600;font-size:1rem;line-height:1.35;text-decoration:underline;text-decoration-color:var(--line2);text-decoration-thickness:1.5px;text-underline-offset:.25em}.gds a:hover{text-decoration-color:currentColor}
 .cd{display:grid;gap:.4rem;align-content:start;background:var(--card);border:1.5px solid var(--line2);border-radius:1.1rem;padding:1rem;text-decoration:none;color:var(--ink)}.cd:hover{border-color:var(--ink)}
 .cd b{font-family:Fraunces,Georgia,serif;font-size:1.25rem;line-height:1.2;font-weight:600;overflow-wrap:anywhere}
 .cd .subj{justify-self:start;background:var(--hl-soft);border-radius:99px;padding:.15rem .7rem;font-size:.8125rem;font-weight:600}.cd .meta{font-size:.8125rem;color:var(--muted)}
@@ -149,7 +153,7 @@ ${FLIP_CSS}
 @media (min-width:860px){.hg{grid-template-columns:1fr 1.15fr;gap:4rem;align-items:center;padding-top:1.4rem}.hero{font-size:3.5rem}.lede{font-size:1.125rem}
 .cta{grid-template-columns:auto auto;justify-content:start;gap:.7rem}.cta .gbtn,.cta .fine{grid-column:1/-1;justify-self:start}.cta .fine{margin-top:.2rem}
 .try{border:2px solid var(--ink);border-radius:99px;padding:0 1.5rem;text-decoration:none;min-height:3rem}
-.deck{height:18rem}.face{font-size:2rem}.face.b{font-size:1.25rem}.steps{grid-template-columns:repeat(3,1fr);gap:2.5rem}.cds{grid-template-columns:repeat(3,1fr)}.lsec{margin-top:3.2rem}.oss{grid-template-columns:1fr auto;gap:2rem}}
+.deck{height:18rem}.face{font-size:2rem}.face.b{font-size:1.25rem}.steps{grid-template-columns:repeat(3,1fr);gap:2.5rem}.cds{grid-template-columns:repeat(3,1fr)}.gds{display:grid;grid-template-columns:1fr 1fr;column-gap:2.5rem}.gds li:nth-last-child(2):nth-child(odd){border:0}.lsec{margin-top:3.2rem}.oss{grid-template-columns:1fr auto;gap:2rem}}
 </style></head><body class="frame landing w-app">${band({ signed: false })}
 <main id="main" class="sheet"><div class="in">
 <section class="hg"><div>
@@ -169,6 +173,7 @@ ${FLIP_CSS}
 <div class="grp"><ol>${QUIZLET_STEPS}</ol><a class="btn dark" href="/new?paste=quizlet">paste your set</a><p>text exports from anki paste in the same way. anki deck files (.apkg) don't.</p></div></section>
 <section class="lsec" aria-labelledby="h-crew"><div class="grp"><h2 id="h-crew">study with your class</h2><p><a href="/crews/new">make a crew</a>, share your decks and set one exam date for everyone.</p></div></section>
 ${strip}
+${help}
 <section class="lsec" aria-labelledby="h-oss"><div class="grp oss"><div><h2 id="h-oss">free and open source</h2><p>these cost nothing today, with no daily study limit and no card or payment details asked for.</p><div class="chips"><span>making sets</span><span>flashcards</span><span>learn</span><span>match</span><span>practice tests</span><span>spaced review</span><span>exam plan</span><span>crews</span><span>sharing</span><span>paste from quizlet or anki</span></div><p>an account holds 40 sets of up to 300 cards. no ads, no trackers. the code is on github under the mit license.</p></div><a class="ossb" href="https://github.com/dimpy-labs/cramdeck" rel="noopener">${GITHUB_I}view on github</a></div></section>
 </div>${foot()}</main></body></html>`;
 }

@@ -156,6 +156,8 @@ export class Account {
     // Log out: a new study key, so every study token for this account stops working on every device. Sets, progress,
     // share links and crews are not signed with it and stay. The next sign-in or Dimpy text carries the new key.
     if (body.op === 'logout') { await this.key(env, true); return { ok: true }; }
+    // Whether the username step was ever shown (src/index.js: an account from before usernames is asked once, on /study).
+    if (body.op === 'me' && body.asked) await setState(env, 'name_asked', '1');
     if (body.op === 'me') return { profile: await getProfile(env), sets: (await listPages(env, 'cards')).map((p) => ({ id: p.id, title: p.title })) };
     if (body.op === 'act') return this.act(env, kind, body);
     if (body.op === 'prefs') return setPrefs(env, body);
@@ -170,7 +172,7 @@ export class Account {
       const sets = await Promise.all((await listPages(env, 'cards')).map(async (p) => { const d = await getPage(env, 'cards', p.id); return { id: p.id, title: p.title, n: (d?.cards || []).length, url: setLink(this.env, p.id), cards: (d?.cards || []).map(copyCard), ...(stats[p.id] || {}) }; }));
       const titles = Object.fromEntries(sets.map((p) => [p.id, p.title]));
       const shares = await Promise.all((await listShares(env)).filter((s) => titles[s.id]).map(async (s) => ({ sh: s.sh, id: s.id, title: titles[s.id], n: sets.find((p) => p.id === s.id).n, until: s.until, url: s.code ? `${this.env.PUBLIC_URL}/s/${s.code}` : await shareLink(this.env, env.USER_ID, s.id, s.sh, s.until) })));
-      return { apps: await listApps(env), mcp: `${this.env.PUBLIC_URL.replace(/\/$/, '')}/mcp`, shares, profile: await getProfile(env), published: await published(env), google: standalone, now: Date.now(), today: studyDay(Date.now(), tz), name: env.NAME || null, paid: Boolean(member.paid), weekLeft: member.weekLeft !== false, streak: await studyStreak(env, tz), prefs: await getPrefs(env), tz, sets };
+      return { apps: await listApps(env), mcp: `${this.env.PUBLIC_URL.replace(/\/$/, '')}/mcp`, shares, profile: await getProfile(env), asked: Boolean(await getState(env, 'name_asked')), published: await published(env), google: standalone, now: Date.now(), today: studyDay(Date.now(), tz), name: env.NAME || null, paid: Boolean(member.paid), weekLeft: member.weekLeft !== false, streak: await studyStreak(env, tz), prefs: await getPrefs(env), tz, sets };
     }
     // The set behind a short address (/set/<first 8 of its id>).
     if (body.op === 'setid') {

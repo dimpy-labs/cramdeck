@@ -74,7 +74,7 @@ await send('Page.addScriptToEvaluateOnNewDocument', { source: "addEventListener(
 // through, as the student would). act: run code that navigates, and wait for the new page.
 const js = async (code) => {
   const r = await send('Runtime.evaluate', { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true });
-  if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'page error');
+  if (r.result?.exceptionDetails) throw new Error(`${r.result.exceptionDetails.exception?.description || 'page error'} on ${(await send('Runtime.evaluate', { expression: 'location.pathname+" "+document.readyState+" "+document.title', returnByValue: true })).result?.result?.value}`);
   return r.result?.result?.value;
 };
 const loaded = () => new Promise((r) => { onLoad = r; });
@@ -90,9 +90,9 @@ const go = async (path) => {
   if (await js('return Boolean(document.querySelector(\'form[action="/signin"]\'))')) await act('document.querySelector(\'form[action="/signin"]\').requestSubmit()');
 };
 let failed = 0;
-// ONLY="part of a name" runs just the steps it is in.
+// ONLY="part of a name" runs just the steps it is in; "one|another" for more than one.
 const check = async (name, fn) => {
-  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  if (process.env.ONLY && !process.env.ONLY.split('|').some((x) => name.includes(x))) return;
   try { const v = await fn(); if (v === true) console.log(`ok    ${name}`); else { failed++; console.log(`FAIL  ${name}: ${JSON.stringify(v)}`); } } catch (e) { failed++; console.log(`FAIL  ${name}: ${e.message}`); }
 };
 const $ = 'const $=(x)=>document.getElementById(x),q=(s)=>document.querySelector(s),qa=(s)=>[...document.querySelectorAll(s)];';
@@ -529,6 +529,9 @@ try {
     await act(`${$}$('cA').click();`);
     await act(`${$}$('title').value='Calc';$('toPaste').click();$('pasteText').value=Array.from({length:12},(_,k)=>'t'+k+' - d'+k).join(String.fromCharCode(10));$('editor').requestSubmit();`); await sleep(1200);
     const r = await js(`${$}return $('pace').textContent+'|'+qa('#days .chip').map((x)=>x.classList.contains('on')?1:0).join('')`);
+    // Signed out nothing comes back from the server to redraw the exam box, so changing the date has to.
+    const box = await js(`${$}const e=$('examIn'),was=e.value,set=(v)=>{e.value=v;e.dispatchEvent(new Event('change'));return $('oReadyB').textContent};return [set(''),set(was)].join('|')`);
+    if (box !== 'no exam yet|0% ready') return box;
     return (r.includes(`learn about ${per} card`) && r.endsWith('|0111110')) || `${per}|${r}`;
   });
   await check('the PowerPoint guide reads a file and hands its cards to the editor, with nothing sent', async () => {
@@ -539,16 +542,39 @@ try {
     const r = await js(`${$}return [$('title').value,qa('.cardrow').length,$('note').textContent].join('|')`);
     return (seen === '2 cards from bio.md' && r.startsWith('bio|2|2 cards from bio.md') && !posts.length) || `${seen}|${r}|${posts}`;
   });
+  await check('the learn guide opens learn on a pasted list, kept in this browser, with nothing sent', async () => {
+    await go('/guides/free-quizlet-learn-alternative'); posts.length = 0;
+    const off = await js(`${$}return $('lGo').disabled`);
+    await act(`${$}$('lT').value=Array.from({length:5},(_,k)=>'word'+k+' - meaning'+k).join(String.fromCharCode(10));$('lT').dispatchEvent(new Event('input'));$('lGo').click();`);
+    const r = await js(`${$}return location.pathname.slice(0,5)+location.search+'|'+$('mName').textContent+'|'+qa('#opts button').length`);
+    return (off && r === '/new/?m=learn|learn|4' && !posts.length) || `${off}|${r}|${posts}`;
+  });
+  await check('printed cards: backs are swapped left and right, 3 x 5 are not, and one-sided puts the answer beside the front', async () => {
+    await go('/guides/print-flashcards-front-and-back');
+    const at = (code) => js(`${$}${code};await new Promise((r)=>setTimeout(r,400));return qa('#paper .sh').map((s)=>[...s.children].map((d)=>d.textContent||'_').join(' ')).join(' / ')+'|'+$('rGo').textContent`);
+    const small = await at("$('lT').value='a - 1\\nb - 2\\nc - 3';$('lT').dispatchEvent(new Event('input'))"), index = await at("q('[data-size=index]').click()"), fold = await at("q('[data-side=one]').click()");
+    const r = [small, index, fold].join(' + ');
+    return r === 'a b c / 2 1 _ 3|print 1 sheet + a b c / 1 2 3|print 1 sheet + a 1 b 2 c 3|print 1 sheet' || r;
+  });
+  await check('the PDF guide offers the Anki file only when it found cards', async () => {
+    const add = (text) => js(`${$}const f=new File([${JSON.stringify(text)}],'bio.md');const t=new DataTransfer();t.items.add(f);$('pFile').files=t.files;$('pFile').onchange();await new Promise((r)=>setTimeout(r,900));return $('pH').textContent+'|'+$('pAnki').hidden+'|'+$('pGo').textContent`);
+    await go('/guides/pdf-to-anki');
+    const r = [await add('# Cells\n- Osmosis: water moving\n- ATP: energy\n'), await add('Water is always moving in and out of the cell and it never really stops.')].join(' + ');
+    return r === '2 cards from bio.md|false|fix them first + nothing in bio.md was set out as cards|true|make the cards yourself' || r;
+  });
   // Usernames (src/usernames.js, src/welcome.js).
   await check('sign-up asks for a username: taken says so and offers others, a free one is claimed with a face', async () => {
     w.env.INDEX.given = true; w.env.INDEX.db.prepare("INSERT INTO usernames (name, uid, at) VALUES ('gia', 'someone', 1)").run();
     const { u: nia } = await mockClerkSignIn(w, 'user_nia', 'Nia');
-    await send('Network.clearBrowserCookies'); await go(`/study?u=${nia}`); await go('/welcome');
+    await send('Network.clearBrowserCookies'); await go(`/study?u=${nia}`);
+    if (await js('return location.pathname') !== '/welcome') return 'not asked on the first visit';
     const type = (v) => js(`${$}$('n').value='${v}';$('n').dispatchEvent(new Event('input',{bubbles:true}));for(let k=0;k<40&&!$('say').textContent;k++)await new Promise((r)=>setTimeout(r,100));return $('say').textContent+qa('#under button').length+$('claim').ariaDisabled`);
     const taken = await type('Gia'), free = await type('nia_s');
     await js(`${$}qa('#faces button')[2].click();$('f').requestSubmit();for(let k=0;k<40&&$('won').hidden;k++)await new Promise((r)=>setTimeout(r,100))`);
     const r = [taken, free, await js(`${$}return $('h').textContent+$('bn').textContent`)];
     await act(`${$}q('#won a').click();`);
+    // The sets page may save a deck studied before signing in, then load again: wait for it to settle.
+    for (let k = 0; k < 20 && await js(`${$}return !q('.mechip span')||Object.keys(localStorage).some((x)=>/^dimpy-cards-[0-9a-f]{12}-d$/.test(x))`).catch(() => true); k++) await sleep(200);
     r.push(await js(`${$}return location.pathname+' '+q('.mechip span').textContent+' '+Boolean(q('.mechip img'))`));
     return r.join('|') === "taken. try one of these:3true|it's available.0false|it's yours.@nia_s|/study @nia_s true" || r.join('|');
   });

@@ -237,6 +237,22 @@ test('signing up goes to the username step: given one at once, claimed there, an
   assert.equal(no.why, 'taken'); assert.equal(no.ideas.length, 3);
 });
 
+test('an account from before usernames is asked once to pick its own, and what waited goes first', async () => {
+  const w = await world(CLERK_KEYS), rae = await student(w, 'user_rae', 'Rae'), sam = await student(w, 'user_sam', 'Sam');
+  const at = (who, p, more = '') => w.req(p, { headers: { cookie: who.jar + more } }), to = async (...a) => (await at(...a)).headers.get('location');
+  await sam.claim('sam_s'); w.env.INDEX.given = true;
+  assert.equal(await to(rae, '/study', '; __Host-join=ABCDEF'), '/crews/join/ABCDEF');
+  for (const p of ['/study?why=saved', '/me', '/study/new', '/community']) assert.equal((await at(rae, p)).status, 200, p);
+  assert.equal(await to(rae, '/study'), '/welcome');
+  assert.equal(await to(rae, '/study'), '/welcome'); // not shown yet, so still to come
+  assert.equal((await at(rae, '/welcome')).status, 200);
+  assert.equal((await at(rae, '/study')).status, 200); // "keep" goes here, and stays
+  assert.match(await rae.get('/me'), /href="\/welcome">claim your username</);
+  assert.equal((await at(rae, '/welcome')).status, 200);
+  // Someone who already picked one is not asked.
+  assert.equal((await at(sam, '/study')).status, 200);
+});
+
 test('a username written while its account is being deleted does not stay behind', async () => {
   for (const give of [true, false]) {
     const w = await world(CLERK_KEYS), rae = await student(w, 'user_rae', 'Rae'), index = w.env.INDEX, real = index.prepare;

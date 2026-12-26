@@ -168,7 +168,11 @@ export default {
     // No ctx: it is not a person, so nothing is counted.
     const head = req.method === 'HEAD';
     if (head) req = new Request(req, { method: 'GET' });
-    const r = (await route(req, env, url, head ? null : ctx)) || new Response('Not found', { status: 404 });
+    const home = new URL(env.PUBLIC_URL);
+    // One address for every page: www, and plain http on a site that is https, go to PUBLIC_URL. 308 keeps a POST a POST.
+    const moved = url.hostname === `www.${home.hostname}` || (url.hostname === home.hostname && url.protocol === 'http:' && home.protocol === 'https:');
+    const r = moved ? new Response(null, { status: 308, headers: { location: home.origin + url.pathname + url.search } })
+      : (await route(req, env, url, head ? null : ctx)) || new Response('Not found', { status: 404 });
     if (r.webSocket) return r; // a live round's socket goes through as it is
     // Every answer: https only from now on, and no guessing at a file's type.
     if (head) await r.body?.cancel();
@@ -235,7 +239,7 @@ async function route(req, env, url, ctx) {
   const topDecks = async (env) => { try { return env.INDEX ? (await search(env.INDEX, '', { official: env.OFFICIAL_UIDS })).slice(0, 3) : []; } catch { return []; } };
   // Signed in on this browser: straight to their sets.
   if (get && url.pathname === '/' && cookieOf(req, OWN)) return go('/study');
-  if (get && url.pathname === '/') return new Response(landingHtml({ ...env, GOOGLE_ON: googleOn(env), CLERK_ON: clerkOn(env), TRY_DECK: await tryDeck(env) },await topDecks(env)), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'" } });
+  if (get && url.pathname === '/') return new Response(landingHtml({ ...env, GOOGLE_ON: googleOn(env), CLERK_ON: clerkOn(env), TRY_DECK: await tryDeck(env) }, await topDecks(env), GUIDES), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'" } });
   if (url.pathname === '/address' && (get || req.method === 'POST')) {
     const headers = { ...COMMUNITY_HEADERS, 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow, noarchive, nosnippet' }, signed = Boolean(cookieOf(req, OWN));
     if (req.method === 'POST') {
@@ -262,7 +266,7 @@ async function route(req, env, url, ctx) {
     { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } });
   }
   const icon = get && url.pathname.match(/^\/img\/study-icon(-512)?\.png$/);
-  if (icon) return new Response(Uint8Array.from(atob(icon[1] ? ICON_512 : ICON_180), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' } });
+  if (icon || (get && url.pathname === '/favicon.ico')) return new Response(Uint8Array.from(atob(icon?.[1] ? ICON_512 : ICON_180), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' } });
   if (get && url.pathname === '/img/preview.png') return new Response(Uint8Array.from(atob(PREVIEW), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' } });
   const face = get && url.pathname.match(/^\/img\/pfp\/([1-9]\d?)\.jpg$/);
   if (face && AVATARS[face[1] - 1]) return new Response(Uint8Array.from(atob(AVATARS[face[1] - 1]), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800' } });
@@ -456,7 +460,7 @@ async function route(req, env, url, ctx) {
   // The username step (src/welcome.js): after signing up, and "pick your own" on /me while they have the one we gave them.
   // What waited for the sign-in (a deck to save, a crew, an AI app) still waits: /study picks it up after.
   if (get && url.pathname === '/welcome') {
-    const c = cookieOf(req, OWN), [uid, key] = c ? await live(env, c) : [], p = uid && (await op(env, uid, { op: 'me', key }))?.profile;
+    const c = cookieOf(req, OWN), [uid, key] = c ? await live(env, c) : [], p = uid && (await op(env, uid, { op: 'me', key, asked: true }))?.profile;
     if (!p) return go(clerkOn(env) ? '/signin/clerk' : '/dimpyonboarding');
     if (!p.user?.given || p.user.next) return go('/study');
     const n = nonce();
@@ -695,6 +699,9 @@ async function route(req, env, url, ctx) {
       if (r?.ok && uid !== deck.owner) await countSave(env.INDEX, deck.id, uid);
       return go(r?.ok ? '/study?why=saved' : r?.why === 'full' ? '/study?why=full' : '/study', keepCookie(''));
     }
+    // Everyone gets to pick their own username (Ethan, 2026-12-25): an account that never saw the step sees it once, the next
+    // time it opens its sets with nothing else waiting.
+    if (url.pathname === '/study' && !url.search && !d.asked && d.profile?.user?.given && !d.profile.user.next) return go('/welcome');
     const n = nonce();
     const set = sp[1] ? (d.sets || []).find((x) => x.id === sp[1]) : null;
     if (sp[1] && !set) return go('/study');

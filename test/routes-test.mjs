@@ -204,6 +204,23 @@ test('the front page, robots and sitemap for Google; signed in, the front page s
   assert.equal((await worker.fetch(new Request('https://cramdeck.example/'), env)).status, 503); // the kill switch
 });
 
+test('www and plain http go to the one https address, path and query kept; /favicon.ico is the icon', async () => {
+  const { worker, env, req } = await world();
+  const at = (u, init) => worker.fetch(new Request(u, init), env);
+  for (const from of ['http://cramdeck.example', 'https://www.cramdeck.example', 'http://www.cramdeck.example']) for (const method of ['GET', 'HEAD', 'POST']) {
+    const r = await at(`${from}/community?q=bio`, { method });
+    assert.equal(r.status, 308, from);
+    assert.equal(r.headers.get('location'), 'https://cramdeck.example/community?q=bio', from);
+  }
+  assert.equal((await at('http://www.cramdeck.example//evil.example/x')).headers.get('location'), 'https://cramdeck.example//evil.example/x');
+  assert.equal((await req('/')).status, 200);
+  const local = await world({ PUBLIC_URL: 'http://localhost:8787' });
+  assert.equal((await local.worker.fetch(new Request('http://localhost:8787/'), local.env)).status, 200); // self-hosted on http: no loop
+  const fav = await req('/favicon.ico');
+  assert.equal(fav.status, 200);
+  assert.equal(fav.headers.get('content-type'), 'image/png');
+});
+
 test('search engines may list the public pages and published decks, and nothing private', async () => {
   const { req, env } = await world();
   const put = env.INDEX.db.prepare('INSERT INTO library (id, owner, set_id, title, subject, n, author, cards, at, hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
@@ -401,4 +418,9 @@ test('HEAD answers like the page itself, with no body, and counts nothing', asyn
     assert.equal(await h.text(), '', p);
   }
   assert.equal((await w.req('/crews', { method: 'HEAD' })).headers.get('location'), (await w.req('/crews')).headers.get('location'));
+});
+
+test('the front page links to every guide', async () => {
+  const w = await world(), html = await (await w.req('/')).text(), { GUIDES } = await import('../src/guides.js');
+  for (const g of GUIDES) assert.ok(html.includes(`<a href="/guides/${g.slug}">`), g.slug);
 });

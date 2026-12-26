@@ -45,6 +45,12 @@ const importer=async()=>reader=reader||(await import('/import.js')).default;
 async function readFile(f){if(f.size>4e7)throw new Error('big');return(await importer()).read(f,tools)}
 const whyNot=(e)=>WHY[e&&e.message]||"couldn't read that file. check your connection and try again.";`;
 
+// A set made without an account, kept in this browser under the same limits the account uses (src/cards.js cleanCard), so
+// nothing changes when it moves there. The page runs holdFor first.
+export const OWN_SET_JS = `const newId=()=>[...crypto.getRandomValues(new Uint8Array(6))].map((b)=>b.toString(16).padStart(2,'0')).join('');
+function putOwn(id,title,cards){const cut=(t,n)=>String(t||'').trim().slice(0,n);
+localStorage.setItem('dimpy-cards-'+id+'-d',JSON.stringify({own:1,title:cut(title,80)||'Flashcards',cards:cards.map((c)=>{const ch=cut(String(c.chapter||'').replace(/\\s+/g,' '),60);return{front:cut(c.front,300),back:cut(c.back,600),...(ch?{chapter:ch}:{})}})}))}`;
+
 // Cards the PowerPoint guide just read, handed over in this tab's storage. Taken out at once, so nothing stays behind on
 // a shared computer, and before holdFor, which clears what an earlier student left.
 const HANDED_JS = `const HANDED=(()=>{try{const t=sessionStorage.getItem('cram-file');sessionStorage.removeItem('cram-file');return JSON.parse(t)}catch(e){return null}})();`;
@@ -288,7 +294,7 @@ label.lbl{display:block;font-size:.875rem;font-weight:650;margin:0 0 .35rem}.tit
 .cardrow .two{display:grid;gap:.4rem;grid-template-columns:1fr}@media (min-width:560px){.cardrow .two{grid-template-columns:1fr 1.6fr}}
 .cardrow textarea{min-height:2.9rem;resize:vertical;field-sizing:content}
 .x{border:0;background:none;color:var(--muted);font-size:1.3rem;line-height:1;width:2.75rem;height:2.75rem;cursor:pointer}
-.bar2{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;justify-content:space-between;margin-top:1rem}
+.bar2{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;justify-content:space-between;margin-top:1rem}.bar2 .link{min-height:2.75rem}
 .add{border:2px dashed var(--ink);background:none;border-radius:.8rem;min-height:2.75rem;padding:0 1.1rem;color:var(--ink);font:inherit;font-weight:650;cursor:pointer}
 .file{font-size:.875rem;font-weight:650;color:var(--ink);cursor:pointer;text-decoration:underline}.file input{position:absolute;opacity:0;width:1px;height:1px}
 .xrow{margin:0 0 1rem}.xrow .chip input{border:0;background:none;color:inherit;font:inherit;padding:0;margin-left:.2rem;width:7.6rem}
@@ -379,11 +385,10 @@ b.onclick=()=>{const short=t.length<=80,r=row(short?t:'',short?'':t);d.remove();
 $('file').onchange=()=>take($('file').files[0]);
 const drop=$('drop');['dragenter','dragover'].forEach((n)=>drop.addEventListener(n,(e)=>{e.preventDefault();drop.classList.add('over')}));['dragleave','drop'].forEach((n)=>drop.addEventListener(n,(e)=>{e.preventDefault();drop.classList.remove('over')}));drop.addEventListener('drop',(e)=>take(e.dataTransfer.files[0]));
 $('editor').onsubmit=(e)=>{const cards=(pasting()?parse($('pasteText').value):rowsNow()).slice(0,300);if(!cards.length){e.preventDefault();alert('add at least one card with both a term and a definition.');return}${guest ? 'e.preventDefault();keepHere(cards)' : "$('cardsJson').value=JSON.stringify(cards)"}};
-${guest ? `// Kept here under the same limits the account uses (src/cards.js cleanCard), so nothing changes when it moves there.
+${guest ? `${OWN_SET_JS}
 // A set that left this browser while it was being edited (signed in from another tab) is kept as a new one.
-function keepHere(cards){const id=SET&&kept(EDIT)?EDIT:[...crypto.getRandomValues(new Uint8Array(6))].map((b)=>b.toString(16).padStart(2,'0')).join(''),cut=(t,n)=>String(t||'').trim().slice(0,n);
-const set={own:1,title:cut($('title').value,80)||'Flashcards',cards:cards.map((c)=>{const ch=cut(String(c.chapter||'').replace(/\\s+/g,' '),60);return{front:cut(c.front,300),back:cut(c.back,600),...(ch?{chapter:ch}:{})}})};
-try{localStorage.setItem('dimpy-cards-'+id+'-d',JSON.stringify(set));if($('exam').value){localStorage.setItem('dimpy-cards-'+id+'-exam',$('exam').value);if($('off').value)localStorage.setItem('dimpy-cards-'+id+'-plan',JSON.stringify({at:Date.now(),days:[0,1,2,3,4,5,6].map((k)=>$('off').value.includes(k)?0:1)}))}}catch(e){$('toPaste').click();toast("this browser has no room to keep the set. your cards are here as text, so you can copy them.",15000);return}
+function keepHere(cards){const id=SET&&kept(EDIT)?EDIT:newId();
+try{putOwn(id,$('title').value,cards);if($('exam').value){localStorage.setItem('dimpy-cards-'+id+'-exam',$('exam').value);if($('off').value)localStorage.setItem('dimpy-cards-'+id+'-plan',JSON.stringify({at:Date.now(),days:[0,1,2,3,4,5,6].map((k)=>$('off').value.includes(k)?0:1)}))}}catch(e){$('toPaste').click();toast("this browser has no room to keep the set. your cards are here as text, so you can copy them.",15000);return}
 location.replace('/new/'+id)}
 if(SET){$('what').textContent='edit set';$('shut').href='/new/'+EDIT}else for(const k of (()=>{try{return Object.keys(localStorage)}catch(e){return[]}})()){const id=(k.match(/^dimpy-cards-([0-9a-f]{12})-d$/)||[])[1],s=id&&kept(id);if(!s||!s.own)continue;
 const a=document.createElement('a'),t=document.createElement('span');a.className='chip';a.href='/new/'+id;t.textContent=s.title;a.append(t);$('mine').append(a);$('mine').hidden=false}` : ''}

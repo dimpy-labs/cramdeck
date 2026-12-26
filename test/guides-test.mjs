@@ -6,14 +6,14 @@ import { world, CLERK_KEYS, mockClerkSignIn } from './fakes.mjs';
 import { GUIDES } from '../src/guides.js';
 import { perDay, PROMPT } from '../src/guidetools.js';
 import { makeImporter } from '../src/importer.js';
-import { parseCards } from '../src/cards.js';
+import { parseCards, ANKI_JS } from '../src/cards.js';
 
 
 const O = 'https://cramdeck.example';
 
 test('each guide has its own title, description and canonical address, the date it was checked, and a script only with a tool', async () => {
   const { req } = await world();
-  assert.deepEqual(GUIDES.map((g) => g.slug), ['flashcards-per-day', 'powerpoint-to-flashcards', 'flashcards-with-claude-or-chatgpt', 'export-quizlet-set', 'quizlet-to-anki', 'knowt-to-anki']);
+  assert.deepEqual(GUIDES.map((g) => g.slug), ['flashcards-per-day', 'powerpoint-to-flashcards', 'flashcards-with-claude-or-chatgpt', 'free-quizlet-learn-alternative', 'print-flashcards-front-and-back', 'pdf-to-anki', 'export-quizlet-set', 'quizlet-to-anki', 'knowt-to-anki']);
   const titles = new Set(), descs = new Set();
   for (const path of ['/guides', ...GUIDES.map((g) => `/guides/${g.slug}`)]) {
     const r = await req(path), h = await r.text();
@@ -35,8 +35,24 @@ test('each guide has its own title, description and canonical address, the date 
       assert.match(h, tool === GUIDES[0].tool ? /id="cA" href="\/new"/ : /href="\/new\?(paste=1|upload=1|from=file)"/, path);
     }
   }
-  assert.equal(titles.size, 7);
-  assert.equal(descs.size, 7);
+  assert.equal(titles.size, GUIDES.length + 1);
+  assert.equal(descs.size, GUIDES.length + 1);
+});
+
+test('the learn guide keeps the set in this browser for a visitor, and sends it to the editor for someone signed in', async () => {
+  const w = await world(CLERK_KEYS), u = (await mockClerkSignIn(w, 'user_lrn', 'Lee')).u, path = '/guides/free-quizlet-learn-alternative';
+  const out = await (await w.req(path)).text(), inn = await (await w.req(path, { headers: { cookie: `__Host-o=${u}` } })).text();
+  assert.match(out, /putOwn\(id/); assert.doesNotMatch(out, /onclick=give/);
+  assert.match(inn, /onclick=give/); assert.doesNotMatch(inn, /putOwn|holdFor/);
+});
+
+test('the file for Anki has its two header lines, one card a line, and math in Anki\'s own marks', async () => {
+  let blob, name;
+  const a = { click() { name = this.download; } };
+  new Function('document', 'URL', 'Blob', 'setTimeout', `${ANKI_JS};ankiFile('Bio: ch 1',[{front:'a\\tb',back:'one\\ntwo'},{front:'area',back:'$x^2$'}])`)(
+    { createElement: () => a }, { createObjectURL: (b) => { blob = b; return 'blob:x'; }, revokeObjectURL() {} }, Blob, () => {});
+  assert.equal(name, 'Bio ch 1.txt');
+  assert.equal(await blob.text(), '#separator:tab\n#html:false\na b\tone two\narea\t\\(x^2\\)\n');
 });
 
 test('the guides are in the sitemap, allowed by robots.txt, listed at /guides and linked from the footer', async () => {
